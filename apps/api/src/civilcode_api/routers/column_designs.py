@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,8 @@ from ..schemas.column_design import (
     CreateColumnDesignByLevelRequest,
     CreateColumnDesignRequest,
 )
+from ..services.dxf_export import generate_column_design_dxf
+from ..services.pdf_report import generate_column_design_pdf
 from ..tasks import dispatch_column_design
 
 router = APIRouter(tags=["column-designs"])
@@ -199,3 +202,100 @@ async def get_column_design(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     await _require_membership(db, user.id, project.organization_id)
     return ColumnDesignPublic.model_validate(design)
+
+
+@router.get("/column-designs/{design_id}/dxf")
+async def get_column_design_dxf(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Genera un DXF con el cuadro de despiece del diseño de columnas."""
+    from ..auth.membership import _require_membership
+
+    design = (
+        await db.execute(select(ColumnDesign).where(ColumnDesign.id == design_id))
+    ).scalar_one_or_none()
+    if design is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    revision = (
+        await db.execute(
+            select(BuildingRevision).where(BuildingRevision.id == design.building_revision_id)
+        )
+    ).scalar_one_or_none()
+    building = (
+        await db.execute(select(Building).where(Building.id == revision.building_id))
+    ).scalar_one_or_none() if revision else None
+    project = (
+        await db.execute(select(Project).where(Project.id == building.project_id))
+    ).scalar_one_or_none() if building else None
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    await _require_membership(db, user.id, project.organization_id)
+
+    if not design.status.startswith("completed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Diseño en estado '{design.status}'; se requiere completado.",
+        )
+
+    summary = design.result_summary or {}
+    mode = str(summary.get("mode") or "tributary")
+    results = summary.get("stacks") or summary.get("columns") or []
+    design_dict = {
+        "name": design.name,
+        "config": design.config,
+    }
+    dxf_bytes = generate_column_design_dxf(design_dict, results, mode)
+    filename = f"columnas_{design.name.replace(' ', '_')[:40]}_{str(design.id)[:8]}.dxf"
+    return Response(
+        content=dxf_bytes,
+        media_type="application/dxf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/column-designs/{design_id}/pdf")
+async def get_column_design_pdf(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Genera un PDF con la memoria de cálculo del diseño de columnas."""
+    from ..auth.membership import _require_membership
+
+    design = (
+        await db.execute(select(ColumnDesign).where(ColumnDesign.id == design_id))
+    ).scalar_one_or_none()
+    if design is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    revision = (
+        await db.execute(
+            select(BuildingRevision).where(BuildingRevision.id == design.building_revision_id)
+        )
+    ).scalar_one_or_none()
+    building = (
+        await db.execute(select(Building).where(Building.id == revision.building_id))
+    ).scalar_one_or_none() if revision else None
+    project = (
+        await db.execute(select(Project).where(Project.id == building.project_id))
+    ).scalar_one_or_none() if building else None
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    await _require_membership(db, user.id, project.organization_id)
+
+    if not design.status.startswith("completed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Diseño en estado '{design.status}'; se requiere completado.",
+        )
+
+    summary = design.result_summary or {}
+    design_dict = {"name": design.name, "config": design.config}
+    pdf_bytes = generate_column_design_pdf(design_dict, summary)
+    filename = f"memoria_columnas_{design.name.replace(' ', '_')[:40]}_{str(design.id)[:8]}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

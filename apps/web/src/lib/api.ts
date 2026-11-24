@@ -293,6 +293,40 @@ export const buildings = {
       `/api/v1/buildings/${buildingId}/revisions/${revisionId}/beam-groups${q}`,
     )
   },
+  getColumnStacks: (buildingId: string, revisionId: string, xyTolM = 0.30) =>
+    api<ColumnStacksResponse>(
+      `/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-stacks?xy_tol_m=${xyTolM}`,
+    ),
+}
+
+export interface ColumnStackElement {
+  element_id: string
+  tag: string
+  section_name: string | null
+  level_id: string | null
+  level_name: string | null
+  z_bottom: number
+  z_top: number
+  length_m: number
+  flipped: boolean
+  xy_mid: [number, number]
+}
+
+export interface ColumnStackPublic {
+  id: string
+  xy: [number, number]
+  z_bottom: number
+  z_top: number
+  total_height_m: number
+  n_stories: number
+  elements: ColumnStackElement[]
+}
+
+export interface ColumnStacksResponse {
+  n_columns: number
+  n_stacks: number
+  xy_tol_m: number
+  stacks: ColumnStackPublic[]
 }
 
 export interface BeamGroupSpan {
@@ -431,6 +465,16 @@ export interface ColumnDesignConfig {
   Mux_kNm?: number | null
   Muy_kNm?: number | null
   Vu_kN?: number | null
+  // ── Modo envolvente real (desde element_forces ETABS) ──
+  use_forces?: boolean
+  combo_gravity?: string[]
+  combo_axial_max?: string[]
+  combo_moment_max?: string[]
+  group_by_stack?: boolean
+  xy_tol_m?: number
+  // Dimensiones por defecto cuando el importer no linkeó la sección
+  default_b_cm?: number
+  default_h_cm?: number
 }
 
 export interface ColumnDesign {
@@ -463,7 +507,18 @@ export const columnDesigns = {
       `/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-designs/by-level`,
       { method: 'POST', body: JSON.stringify({ level_id: levelId, config }) },
     ),
+  create: (
+    buildingId: string,
+    revisionId: string,
+    body: { name: string; element_ids: string[]; config: Partial<ColumnDesignConfig> },
+  ) =>
+    api<ColumnDesign>(
+      `/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-designs`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
   get: (id: string) => api<ColumnDesign>(`/api/v1/column-designs/${id}`),
+  dxfUrl: (id: string) => `/api/v1/column-designs/${id}/dxf`,
+  pdfUrl: (id: string) => `/api/v1/column-designs/${id}/pdf`,
 }
 
 // --- Wall designs ---

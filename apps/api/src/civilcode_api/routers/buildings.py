@@ -27,11 +27,13 @@ from ..schemas.building import (
 from ..models.element_force import ElementForce
 from ..models.section import Section as SectionModel
 from ..schemas.beam_groups import BeamGroupPublic, BeamGroupSpan, BeamGroupsResponse
+from ..schemas.column_stacks import ColumnStackElement, ColumnStackPublic, ColumnStacksResponse
 from ..schemas.element_force import ForcesSummary
 from ..storage import put_object
 from ..tasks import dispatch_forces_import, dispatch_import
 
 from engine.building.beam_grouping import FrameIn, group_frames
+from engine.building.column_stacking import ColumnFrameIn, group_columns
 
 router = APIRouter(prefix="/buildings", tags=["buildings"])
 
@@ -510,5 +512,116 @@ async def detect_beam_groups(
                 ],
             )
             for g in groups
+        ],
+    )
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Agrupamiento vertical de columnas en stacks (continuos entre pisos)
+# ──────────────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/{building_id}/revisions/{revision_id}/column-stacks",
+    response_model=ColumnStacksResponse,
+)
+async def detect_column_stacks(
+    building_id: UUID,
+    revision_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    xy_tol_m: float = 0.30,
+) -> ColumnStacksResponse:
+    """Agrupa columnas verticalmente por XY compartido en stacks continuos."""
+    await _assert_revision_access(db, user.id, building_id, revision_id)
+
+    elements = (
+        await db.execute(
+            select(Element).where(
+                Element.building_revision_id == revision_id, Element.kind == "column"
+            )
+        )
+    ).scalars().all()
+
+    if not elements:
+        return ColumnStacksResponse(n_columns=0, n_stacks=0, xy_tol_m=xy_tol_m, stacks=[])
+
+    node_ids = {e.node_i_id for e in elements if e.node_i_id} | {
+        e.node_j_id for e in elements if e.node_j_id
+    }
+    nodes_rows = (
+        await db.execute(select(Node).where(Node.id.in_(node_ids)))
+    ).scalars().all() if node_ids else []
+    node_by_id = {n.id: n for n in nodes_rows}
+
+    section_ids = {e.section_id for e in elements if e.section_id}
+    section_name_by_id: dict[UUID, str] = {}
+    if section_ids:
+        rows = (
+            await db.execute(select(SectionModel).where(SectionModel.id.in_(section_ids)))
+        ).scalars().all()
+        section_name_by_id = {s.id: s.name for s in rows}
+
+    level_ids = {e.level_id for e in elements if e.level_id}
+    level_name_by_id: dict[UUID, str] = {}
+    if level_ids:
+        rows = (
+            await db.execute(select(Level).where(Level.id.in_(level_ids)))
+        ).scalars().all()
+        level_name_by_id = {lv.id: lv.name for lv in rows}
+
+    frames: list[ColumnFrameIn] = []
+    for e in elements:
+        if not e.node_i_id or not e.node_j_id:
+            continue
+        ni = node_by_id.get(e.node_i_id)
+        nj = node_by_id.get(e.node_j_id)
+        if ni is None or nj is None:
+            continue
+        frames.append(
+            ColumnFrameIn(
+                id=str(e.id),
+                tag=str(e.tag),
+                level_id=str(e.level_id) if e.level_id else None,
+                level_name=level_name_by_id.get(e.level_id) if e.level_id else None,
+                section_name=section_name_by_id.get(e.section_id) if e.section_id else None,
+                ni_id=str(e.node_i_id),
+                nj_id=str(e.node_j_id),
+                ni=(float(ni.x), float(ni.y), float(ni.z)),
+                nj=(float(nj.x), float(nj.y), float(nj.z)),
+            )
+        )
+
+    stacks = group_columns(frames, xy_tol_m=xy_tol_m)
+
+    return ColumnStacksResponse(
+        n_columns=len(elements),
+        n_stacks=len(stacks),
+        xy_tol_m=xy_tol_m,
+        stacks=[
+            ColumnStackPublic(
+                id=st.id,
+                xy=st.xy,
+                z_bottom=round(st.z_bottom, 3),
+                z_top=round(st.z_top, 3),
+                total_height_m=round(st.total_height_m, 3),
+                n_stories=st.n_stories,
+                elements=[
+                    ColumnStackElement(
+                        element_id=UUID(el.element_id),
+                        tag=el.tag,
+                        section_name=el.section_name,
+                        level_id=UUID(el.level_id) if el.level_id else None,
+                        level_name=el.level_name,
+                        z_bottom=round(el.z_bottom, 3),
+                        z_top=round(el.z_top, 3),
+                        length_m=round(el.length_m, 3),
+                        flipped=el.flipped,
+                        xy_mid=el.xy_mid,
+                    )
+                    for el in st.elements
+                ],
+            )
+            for st in stacks
         ],
     )

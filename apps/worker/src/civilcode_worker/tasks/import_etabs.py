@@ -436,6 +436,13 @@ _FORCES_SHEET_CANDIDATES = (
     "Element Forces - Frames",
 )
 
+# Hojas candidatas para columnas. Si el XLSX trae una de estas, se carga
+# adicional a la de vigas (comparte tabla element_forces).
+_FORCES_SHEET_CANDIDATES_COL = (
+    "Element Forces - Columns",
+    "Element Forces – Columns",
+)
+
 # Candidatos de columna para identificar al elemento. Se prueban en orden y
 # ganamos el que mejor matchee con los tags de los elementos en la DB.
 _ID_COLUMN_CANDIDATES: tuple[str, ...] = (
@@ -455,8 +462,11 @@ _COL_ALIASES: dict[str, tuple[str, ...]] = {
     "case_type": ("case type", "casetype"),
     "step_type": ("step type", "steptype"),
     "station": ("station", "station (m)", "station m"),
+    "p": ("p", "p (kn)", "p kn", "axial"),
+    "m2": ("m2", "m2 (kn-m)", "m2 kn-m"),
     "m3": ("m3", "m3 (kn-m)", "m3 kn-m"),
     "v2": ("v2", "v2 (kn)", "v2 kn"),
+    "v3": ("v3", "v3 (kn)", "v3 kn"),
     "t": ("t", "torsion", "t (kn-m)"),
 }
 
@@ -480,12 +490,25 @@ def _resolve_columns(cols: list[str]) -> dict[str, str | None]:
 
 
 def _find_forces_sheet(xl_sheets: list[str]) -> str | None:
+    """Devuelve la hoja de fuerzas de vigas (compatibilidad legacy)."""
     for s in _FORCES_SHEET_CANDIDATES:
         if s in xl_sheets:
             return s
-    # búsqueda laxa por sustring (case-insensitive)
     low = {s.lower(): s for s in xl_sheets}
     for key in ("element forces - beams", "element forces beams", "element forces - frames"):
+        for lname, orig in low.items():
+            if key in lname:
+                return orig
+    return None
+
+
+def _find_columns_sheet(xl_sheets: list[str]) -> str | None:
+    """Devuelve la hoja de fuerzas de columnas si existe, o None."""
+    for s in _FORCES_SHEET_CANDIDATES_COL:
+        if s in xl_sheets:
+            return s
+    low = {s.lower(): s for s in xl_sheets}
+    for key in ("element forces - columns", "element forces columns"):
         for lname, orig in low.items():
             if key in lname:
                 return orig
@@ -536,86 +559,128 @@ def _pick_best_id_column(df, cols: list[str], known_tags: set[str]) -> str | Non
     return best_col
 
 
-def _load_forces_rows(
-    xlsx_path: str, known_tags: set[str] | None = None
-) -> tuple[list[dict], str, str]:
-    """Lee la hoja de Element Forces y devuelve (rows, sheet_name, id_col).
+def _parse_forces_sheet(
+    xl, sheet: str, known_tags: set[str], required: tuple[str, ...]
+) -> tuple[list[dict], str]:
+    """Parsea una hoja de Element Forces → (rows, id_col usada).
 
-    Cada row es un dict con llaves: unique_name, output_case, case_type,
-    step_type, station, m3, v2, t.
-
-    Si `known_tags` se pasa, se elige la columna de identificador que mejor
-    matchee con esos tags.
+    Cada row trae las llaves: unique_name, output_case, case_type, step_type,
+    station, p, m2, m3, v2, v3, t (los faltantes caen a 0.0 / "").
     """
     import pandas as pd
 
+    df = pd.read_excel(xl, sheet_name=sheet, skiprows=1, header=0)
+    if len(df) > 0:
+        df = df.iloc[1:].reset_index(drop=True)
+
+    cols = list(df.columns.astype(str))
+    resolved = _resolve_columns(cols)
+
+    missing = [k for k in required if resolved.get(k) is None]
+    if missing:
+        raise ValueError(
+            f"Columnas faltantes en la hoja '{sheet}': {', '.join(missing)}. "
+            f"Columnas disponibles: {', '.join(cols[:15])}"
+        )
+
+    id_col = _pick_best_id_column(df, cols, known_tags)
+    if id_col is None:
+        raise ValueError(
+            f"No pude identificar la columna del elemento en '{sheet}'. "
+            f"Columnas disponibles: {', '.join(cols[:15])}"
+        )
+
+    out: list[dict] = []
+    for _, r in df.iterrows():
+        uname = _normalize_tag(r.get(id_col))
+        if not uname:
+            continue
+
+        def _f(key: str) -> float:
+            col = resolved.get(key)
+            if col is None:
+                return 0.0
+            v = r.get(col)
+            try:
+                f = float(v)
+                return f if (f == f) else 0.0
+            except (TypeError, ValueError):
+                return 0.0
+
+        def _s(key: str) -> str:
+            col = resolved.get(key)
+            if col is None:
+                return ""
+            v = r.get(col)
+            if v is None or (isinstance(v, float) and pd.isna(v)):
+                return ""
+            return str(v).strip()
+
+        out.append({
+            "unique_name": uname,
+            "output_case": _s("output_case"),
+            "case_type": _s("case_type"),
+            "step_type": _s("step_type"),
+            "station": _f("station"),
+            "p": _f("p"),
+            "m2": _f("m2"),
+            "m3": _f("m3"),
+            "v2": _f("v2"),
+            "v3": _f("v3"),
+            "t": _f("t"),
+        })
+    return out, id_col
+
+
+def _load_forces_rows(
+    xlsx_path: str, known_tags: set[str] | None = None
+) -> tuple[list[dict], str, str, int, int]:
+    """Lee las hojas de Element Forces (beams + columns si existen).
+
+    Devuelve (rows, sheet_names_joined, id_col_beams, n_beam_rows, n_col_rows).
+    Al menos una de las dos hojas debe existir; si solo hay columns, también
+    funciona.
+    """
+    import pandas as pd
+
+    tags = known_tags or set()
     rows: list[dict] = []
+    sheets_used: list[str] = []
+    id_col_beams: str = ""
+    n_beams = 0
+    n_cols = 0
     with pd.ExcelFile(xlsx_path) as xl:
-        sheet = _find_forces_sheet(list(xl.sheet_names))
-        if sheet is None:
-            raise ValueError(
-                "No encontré la hoja 'Element Forces - Beams' en el XLSX. "
-                "Hojas disponibles: " + ", ".join(xl.sheet_names[:10])
-            )
-        # ETABS: fila 0 = título de tabla, fila 1 = headers, fila 2 = unidades.
-        df = pd.read_excel(xl, sheet_name=sheet, skiprows=1, header=0)
-        if len(df) > 0:
-            df = df.iloc[1:].reset_index(drop=True)
+        all_sheets = list(xl.sheet_names)
+        beam_sheet = _find_forces_sheet(all_sheets)
+        col_sheet = _find_columns_sheet(all_sheets)
 
-        cols = list(df.columns.astype(str))
-        resolved = _resolve_columns(cols)
-
-        required = ("output_case", "station", "m3", "v2")
-        missing = [k for k in required if resolved.get(k) is None]
-        if missing:
+        if beam_sheet is None and col_sheet is None:
             raise ValueError(
-                f"Columnas faltantes en la hoja '{sheet}': {', '.join(missing)}. "
-                f"Columnas disponibles: {', '.join(cols[:15])}"
+                "No encontré hojas 'Element Forces - Beams' ni 'Element Forces - Columns'. "
+                "Hojas disponibles: " + ", ".join(all_sheets[:10])
             )
 
-        # Elige la columna de identificador con el mejor match contra known_tags
-        id_col = _pick_best_id_column(df, cols, known_tags or set())
-        if id_col is None:
-            raise ValueError(
-                f"No pude identificar la columna del elemento. Columnas disponibles: {', '.join(cols[:15])}"
+        if beam_sheet is not None:
+            beam_rows, id_col_beams = _parse_forces_sheet(
+                xl, beam_sheet, tags, required=("output_case", "station", "m3", "v2")
             )
+            rows.extend(beam_rows)
+            sheets_used.append(beam_sheet)
+            n_beams = len(beam_rows)
 
-        for _, r in df.iterrows():
-            uname = _normalize_tag(r.get(id_col))
-            if not uname:
-                continue
+        if col_sheet is not None:
+            # En columnas M3 y V2 pueden no ser requeridas, pero sí P. Aceptamos
+            # el mínimo de P + station. ETABS casi siempre exporta los 6 juntos.
+            col_rows, id_col_cols = _parse_forces_sheet(
+                xl, col_sheet, tags, required=("output_case", "station", "p")
+            )
+            rows.extend(col_rows)
+            sheets_used.append(col_sheet)
+            n_cols = len(col_rows)
+            if not id_col_beams:
+                id_col_beams = id_col_cols
 
-            def _f(key: str) -> float:
-                col = resolved.get(key)
-                if col is None:
-                    return 0.0
-                v = r.get(col)
-                try:
-                    f = float(v)
-                    return f if (f == f) else 0.0  # filtra NaN
-                except (TypeError, ValueError):
-                    return 0.0
-
-            def _s(key: str) -> str:
-                col = resolved.get(key)
-                if col is None:
-                    return ""
-                v = r.get(col)
-                if v is None or (isinstance(v, float) and pd.isna(v)):
-                    return ""
-                return str(v).strip()
-
-            rows.append({
-                "unique_name": uname,
-                "output_case": _s("output_case"),
-                "case_type": _s("case_type"),
-                "step_type": _s("step_type"),
-                "station": _f("station"),
-                "m3": _f("m3"),
-                "v2": _f("v2"),
-                "t": _f("t"),
-            })
-    return rows, sheet, id_col
+    return rows, " + ".join(sheets_used), id_col_beams, n_beams, n_cols
 
 
 @app.task(name="civilcode_worker.tasks.import.run_forces_import", bind=True)
@@ -678,7 +743,9 @@ def run_forces_import(self: Task, revision_id: str) -> dict:
             # Known tags = unión de ambos para que el matcher elija la mejor columna
             known_tags = set(id_by_tag.keys()) | set(id_by_label.keys())
 
-            rows, sheet, id_col = _load_forces_rows(str(local), known_tags=known_tags)
+            rows, sheet, id_col, n_beam_rows, n_col_rows = _load_forces_rows(
+                str(local), known_tags=known_tags
+            )
 
             # Limpia cualquier dato parcial previo.
             db.execute(
@@ -725,6 +792,9 @@ def run_forces_import(self: Task, revision_id: str) -> dict:
                     "m3_knm": row["m3"],
                     "v2_kn": row["v2"],
                     "t_knm": row["t"],
+                    "p_kn": row.get("p", 0.0),
+                    "m2_knm": row.get("m2", 0.0),
+                    "v3_kn": row.get("v3", 0.0),
                 })
                 if len(batch) >= 2000:
                     db.execute(ElementForce.__table__.insert(), batch)
@@ -735,8 +805,13 @@ def run_forces_import(self: Task, revision_id: str) -> dict:
                 n_inserted += len(batch)
 
         rev.forces_status = "loaded"
+        sheet_breakdown = ""
+        if n_col_rows and n_beam_rows:
+            sheet_breakdown = f" (vigas {n_beam_rows} + columnas {n_col_rows})"
+        elif n_col_rows and not n_beam_rows:
+            sheet_breakdown = " (solo columnas)"
         rev.forces_notes = (
-            f"OK · hoja '{sheet}' · col ID: {id_col} · {n_inserted} registros · "
+            f"OK · hoja '{sheet}' · col ID: {id_col} · {n_inserted} registros{sheet_breakdown} · "
             f"{len(tags_with_forces)} elementos · {len(cases)} casos"
             + (f" · {n_matched_by_label} matcheadas por label" if n_matched_by_label else "")
             + (f" · {n_unlinked} filas sin match con elementos" if n_unlinked else "")
@@ -746,6 +821,8 @@ def run_forces_import(self: Task, revision_id: str) -> dict:
         return {
             "status": "loaded",
             "n_records": n_inserted,
+            "n_beam_rows": n_beam_rows,
+            "n_column_rows": n_col_rows,
             "n_elements_with_forces": len(tags_with_forces),
             "n_load_cases": len(cases),
             "n_unlinked": n_unlinked,
