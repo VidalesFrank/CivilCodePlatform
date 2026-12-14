@@ -108,7 +108,7 @@ Unidades internas de ARCO: b, h, d, L en **m**; As en **mm²**; f'c, fy en **MPa
    - Apoyos: `M⁺₁ = max(M⁺₁, |M⁻₁|/3)`, `M⁺₃ = max(M⁺₃, |M⁻₃|/3)`.
    - `Mref = max(|M⁻₁|, |M⁺₁|, |M⁻₃|, |M⁺₃|, M⁺₂,max)`; `Mlim = Mref/5`.
    - Estaciones interiores: `envMax ≥ Mlim`, `envMin ≤ −Mlim`.
-   - **[ARCO≠NORMA]** (a) La norma pone estas relaciones sobre la **resistencia** Mn (C.21.3.4.1 DMO / C.21.5.2.2 DES), no sobre Mu;
+   - **[ARCO≠NORMA]** (a) La norma pone estas relaciones sobre la **resistencia** Mn (C.21.3.4.4 DMO / C.21.5.2.2 DES), no sobre Mu;
      ARCO las aplica a la demanda como recurso de diseño. (b) Factores fijos 1/3 y 1/5 (DMO) también en DES, donde son 1/2 y 1/4.
      (c) `Mref` incluye el positivo del vano (`M2p`); la norma habla del máximo **en la cara de los nudos**.
      (d) Para DMI no deberían aplicarse.
@@ -157,8 +157,9 @@ As_req = ρ_req·b·d·10⁶                                 [mm²]
 ```
 
 - **[ARCO≠NORMA]** El piso 0.0018 no es el mínimo de vigas (es el de retracción/temperatura de losas, C.7.12). Con Mu → 0 ARCO pide
-  0.0018·b·d en lugar de ρ_min·b·d. En DES (C.21.5.2.1) y DMO la cuantía mínima debería cumplirse siempre en ambas caras ([VERIFICAR] si
-  NSR-10 permite allí la excepción de C.10.5.3).
+  0.0018·b·d en lugar de ρ_min·b·d. Texto NSR-10 (2026-12): en DES C.21.5.2.1 conserva
+  la excepción de C.10.5.3 ("excepto por lo dispuesto en C.10.5.3"); en DMO C.21.3.4.3 exige la ec. C.10-3 arriba y abajo en
+  cualquier sección, sin excepción (ver §12).
 - **[BUG?]** Si `1 − 2Mu/den < 0` (sección insuficiente) se recorta a 0 y ρ = 0.85·f'c/fy sin avisar.
 - Banderas (no afectan el C/D): `SobreRhoMax = ρ_bruto > ρ_max` con
   `ρ_max = 0.85·β1·(f'c/fy)·(0.003/0.008)` (εt = 0.005, :86-95; β1 = 0.85 si f'c ≤ 28; si no `max(0.65, 0.85 − 0.05(f'c−28)/7)`).
@@ -214,13 +215,13 @@ Zona centro: Vu = max |{Ve_A, −Ve_B} + {Vg(borde ZC izq), Vg(borde ZC der)}|
 
 Vc efectivo (`VcEfectivo`, :1529-1544) — **[NORMA C.21.5.4.2], solo DES**: dentro de `2h` desde la cara,
 `Vc = 0` si `|Ve| ≥ 0.5·Vu` **y** `Pu,comp < Ag·f'c/20` (Pu = max compresión sobre **todas** las combos). La distancia evaluada es
-`d` para Izq/Der y `Lzc` del borde que gobierna para Centro. En DMO Vc íntegro (C.21.3.4.2 no lo exige, corregido 2026-11-05).
+`d` para Izq/Der y `Lzc` del borde que gobierna para Centro. En DMO Vc íntegro (C.21.3.4 no lo exige, corregido 2026-11-05).
 
 `Vs` igual que §3.6 con los estribos de la zona; `Factor = min(φVn/Vu, 9.99)`.
 
 - En DES coincide con C.21.5.4.1 (Mpr con 1.25fy, φ=1, + cortante gravitacional mayorado).
 - En DMO ARCO usa Mn (fy·1.0) + gravedad, que corresponde a la opción (a) de C.21.3.3; **no** implementa la opción (b) "Vu con E duplicado"
-  ni toma "el menor de (a) y (b)" [VERIFICAR texto C.21.3.3 de NSR-10].
+  ni toma "el menor de (a) y (b)" (C.21.3.3 de NSR-10 confirmado: "el menor de (a) y (b)", (b) con E igual al doble del Título A).
 - Mn sin acero de compresión y con d único: aproximación conservadora para Ve (subestima Mpr levemente → **no** conservador para Ve) [BUG?, menor].
 
 ### 3.8 C/D definitivo de cortante [EMPRESA] — `CDDefZona` (:2326-2380)
@@ -269,17 +270,19 @@ Diferencias con la norma:
 
 | Requisito | DMI | DMO | DES |
 |---|---|---|---|
-| Mn⁺cara ≥ k·Mn⁻cara | — | 1/3 (C.21.3.4.1) | 1/2 (C.21.5.2.2) |
-| Mn(cualquier sección) ≥ k·Mn,max cara | — | 1/5 | 1/4 |
-| ρ ≤ 0.025, ≥ 2 barras continuas arriba y abajo | — | [VERIFICAR] | C.21.5.2.1 |
-| Zona de confinamiento | — | 2h desde la cara, 1er estribo ≤ 50 mm [VERIFICAR C.21.3.4.6] | 2h (C.21.5.3.1) + zonas de rótula |
-| s₀ en zona confinada | — | min(d/4, 8db,min, 24dbe, 300 mm) [VERIFICAR] | min(d/4, 8db,min, 24dbe, 300 mm) — NSR-10 C.21.5.3.2 (= ACI 318-08) [VERIFICAR] |
-| s fuera de zona | d/2 (C.11.4.5) | d/2 | d/2 (C.21.5.3.4) |
-| Cortante de diseño | análisis | menor de (a) Mn-based + grav, (b) 2E [VERIFICAR C.21.3.3] | Mpr (1.25fy, φ=1) + grav (C.21.5.4.1) |
+| Mn⁺cara ≥ k·Mn⁻cara | — | 1/3 (C.21.3.4.4) | 1/2 (C.21.5.2.2) |
+| Mn(cualquier sección) ≥ k·Mn,max cara | — | 1/5 (C.21.3.4.4) | 1/4 (C.21.5.2.2) |
+| ρmin arriba y abajo | C.10.5.1 con excepción 4/3 (C.10.5.3) | ec. C.10-3 en **toda** sección, sin excepción 4/3 (C.21.3.4.3) | C.10-3 y 1.4bwd/fy, excepto C.10.5.3 (C.21.5.2.1) |
+| ρ ≤ 0.025, ≥ 2 barras continuas arriba y abajo | — | sí; las continuas ≥ Nº 4 (1/2") ó 12M (C.21.3.4.3) | sí (C.21.5.2.1) |
+| Zona de confinamiento | — | estribos cerrados ≥ Nº 3 en 2h desde la cara, 1er estribo ≤ 50 mm (C.21.3.4.6) | 2h (C.21.5.3.1) + zonas de rótula |
+| s₀ en zona confinada | — | min(d/4, 8db,min, 24dbe, 300 mm) (C.21.3.4.6) | min(d/4, 8db,min, 24dbe, 300 mm) (C.21.5.3.2; = ACI 318-08) |
+| Soporte lateral de barras (C.7.10.5.3) | — | sí, donde hay estribos cerrados (C.21.3.4.7) | sí (C.21.5.3.3) |
+| s fuera de zona | d/2 (C.11.4.5) | d/2, estribos con gancho sísmico en toda la luz (C.21.3.4.8) | d/2 (C.21.5.3.4) |
+| Cortante de diseño | análisis | menor de (a) Mn-based + grav, (b) 2E (C.21.3.3) | Mpr (1.25fy, φ=1) + grav (C.21.5.4.1) |
 | Vc = 0 en 2h | no | no | si Ve ≥ ½Vu y Pu < Ag·f'c/20 (C.21.5.4.2) |
-| Traslapos | C.12.15 | C.12.15 [VERIFICAR restricciones DMO] | fuera de nudos y de 2h, con estribos s ≤ min(d/4, 100 mm) (C.21.5.2.3) |
-| Límites geométricos | — | bw ≥ 200 mm [VERIFICAR] | Pu ≤ Ag·f'c/10, ln ≥ 4d, bw ≥ 0.3h y ≥ 250 mm (C.21.5.1) |
-| Columna fuerte–viga débil | — | no exigido (ARCO 1.0 informativo) | ΣMnc ≥ 1.2ΣMnb (C.21.6.2.2) |
+| Traslapos | C.12.15 | C.12.15; no dentro de los nudos (C.21.3.4.5) | fuera de nudos y de 2h, con estribos s ≤ min(d/4, 100 mm) (C.21.5.2.3) |
+| Límites geométricos | — | Pu ≤ Ag·f'c/10 (C.21.3.2); bw ≥ 200 mm (C.21.3.4.1); excentricidad viga–columna ≤ 25 % del ancho del apoyo (C.21.3.4.2, no implementada) | Pu ≤ Ag·f'c/10, ln ≥ 4d, bw ≥ min(0.3h, 250 mm), bw ≤ c2 + … (C.21.5.1) |
+| Columna fuerte–viga débil | — | ΣMnc ≥ 1.2ΣMnb (C.21.3.6.2) o C.21.3.6.3 (nuevo en NSR-10 para DMO; módulo de columnas/nudos) | ΣMnc ≥ 1.2ΣMnb (C.21.6.2.2) |
 
 ---
 
@@ -295,8 +298,8 @@ C/D = capacidad/demanda (cumple si ≥ `umbral_cd`); `ratio` = relación con lí
 | BEAM-RHO-MAX | C.10.3.5 (εt ≥ 0.004) [+EMPRESA 0.005] | ρ_prov | ρ_max | ratio | ≤ 1 | Bandera sobre ρ_req |
 | BEAM-RHO-025 | C.21.5.2.1 | ρ_prov | 0.025 | ratio | ≤ 1 | Bandera sobre ρ_req |
 | BEAM-CONT-2B | C.21.5.2.1 | — | ≥ 2 barras continuas sup/inf | bool | — | No |
-| BEAM-MN-FACE | C.21.3.4.1 / C.21.5.2.2 | Mn⁻cara/k | Mn⁺cara | C/D | 1.0 | Advertencia |
-| BEAM-MN-ANY | C.21.3.4.1 / C.21.5.2.2 | Mn,max cara/k | Mn(sección) | C/D | 1.0 | Advertencia (solo centro) |
+| BEAM-MN-FACE | C.21.3.4.4 / C.21.5.2.2 | Mn⁻cara/k | Mn⁺cara | C/D | 1.0 | Advertencia |
+| BEAM-MN-ANY | C.21.3.4.4 / C.21.5.2.2 | Mn,max cara/k | Mn(sección) | C/D | 1.0 | Advertencia (solo centro) |
 | BEAM-SHR-{I,C,J} | C.11.1.1, C.11.2.1.1, C.11.4.7.2 | Vu (a d / borde ZC) | φ(Vc+Vs) | C/D | umbral_cd | Sí |
 | BEAM-SHR-CAP-{I,C,J} | C.21.5.4 / C.21.3.3 | Ve + Vg | φ(Vc,ef + Vs) | C/D | umbral_cd | Sí |
 | BEAM-VS-MAX | C.11.4.7.9 | Vs | 0.66√f'c·b·d | C/D | 1.0 | No |
@@ -305,7 +308,7 @@ C/D = capacidad/demanda (cumple si ≥ `umbral_cd`); `ratio` = relación con lí
 | BEAM-S-MAX-CONF | C.21.3.4.6 / C.21.5.3.2 | s₀ | min(d/4, 8db, 24dbe, 300) | C/D | 1.0 | No (auto usa d/4) |
 | BEAM-LO | C.21.3.4.6 / C.21.5.3.1 | 2h | Lzc = 0.05 + (n−1)s | C/D | 1.0 | No (ver bug §5.4) |
 | BEAM-FIRST-HOOP | C.21.5.3.2 | 1er estribo | ≤ 50 mm | bool | — | Implícito (0.05) |
-| BEAM-GEOM-DES | C.21.5.1.1–.4 | Pu, ln, bw | 0.1Ag·f'c, 4d, max(0.3h, 250) | ratio | — | No |
+| BEAM-GEOM-DES | C.21.5.1.1–.4 | Pu, ln, bw | 0.1Ag·f'c, 4d, min(0.3h, 250) | ratio | — | No |
 | BEAM-SPACING-LONG | C.7.6.1 | separación libre | ≥ max(db, 25 mm, 4/3 tmáx) | C/D | 1.0 | No |
 | BEAM-LD / BEAM-LAP | C.12.2, C.12.5, C.12.15, C.21.5.2.3 | longitud provista | ld, ldh, 1.3ld | C/D | 1.0 | No |
 | JOINT-SCWB-{LL,LC} | C.21.6.2.2 | 1.2·ΣMnb | ΣMnc | ratio | ≥ 1.2 (DES) | Sí |
@@ -346,7 +349,7 @@ As_prov = Σ n·A(#N). No se verifica que quepan en el ancho ni capas.
 
 Algoritmo propuesto para CivilCode (a validar con el ingeniero; hoy solo existe en CivilCode, §8):
 1. Por zona y cara: `As_obj = max(As_req,resistencia, As_min, As por relaciones Mn de §3.10)`.
-2. Barras corridas: ≥ 2 por cara en toda la viga (DES/DMO), calibre ≥ #4 [EMPRESA, VERIFICAR], con As corrido que cubra
+2. Barras corridas: ≥ 2 por cara en toda la viga (DES/DMO), calibre ≥ #4 (normativo en DMO, C.21.3.4.3; [EMPRESA] en DES), con As corrido que cubra
    `Mn ≥ Mn,max cara/k` en toda sección.
 3. Bastones en apoyos/vano para la diferencia, mismo calibre o menor [EMPRESA].
 4. Verificar separación libre ≥ max(db, 25 mm) (C.7.6.1) en una capa; si no cabe, 2 capas con 25 mm entre capas (C.7.6.2) y recalcular d.
@@ -549,7 +552,7 @@ packages/engine/src/engine/design/
     redistribution.py           # esquemas gravitacional / sísmico (E8) + chequeo εt (C.8.4)
     flexure.py                  # ρ, As_req, Mn, φMn, β1, ρ_max, εt, checks FLX/RHO
     shear.py                    # Vu a d, Vc, Vs, Vs_max, Av_min, s_max, capacidad Ve, Vc_efectivo, checks SHR
-    seismic.py                  # relaciones Mn (C.21.3.4.1/C.21.5.2.2), geometría DES, 2 barras continuas
+    seismic.py                  # relaciones Mn (C.21.3.4.4/C.21.5.2.2), geometría DES, 2 barras continuas
     detailing.py                # zonas de estribos (Lo, s0, 1er estribo, ramas), auto-estribos (E9) corregidos
     selection.py                # selección de barras por cara (separación libre, capas, d real)
     development.py              # ld, ldh (C.12, C.21.7.5), ganchos, traslapos A/B
@@ -649,8 +652,8 @@ para la verificación de nudos que cruza módulos (necesita DI de columnas).
 3. **Piso 0.0018** en vigas y la regla 4/3: ¿se mantienen? ¿También en DES/DMO, o allí siempre ρmin?
 4. **Envolvente de demanda 1/3–1/5**: ¿se conserva como criterio de diseño? ¿Con 1/2–1/4 en DES? ¿Mref con o sin el positivo del vano?
 5. **C/D Def "rescate por plástico"**: ¿es intencional que "típico cumple / plástico falla" se reporte Cumple en DES?
-6. **DMO cortante (C.21.3.3)**: ¿implementamos la opción (b) con E×2 y tomamos el menor? Confirmar texto NSR-10.
-7. **s₀ en zona confinada**: confirmar NSR-10 C.21.5.3.2 (DES) y el artículo DMO: ¿`min(d/4, 8db, 24dbe, 300)` en ambos? (CivilCode usa 6db/150 de ACI 318-14+).
+6. **DMO cortante (C.21.3.3)**: ¿implementamos la opción (b) con E×2 y tomamos el menor? Texto NSR-10 confirmado (2026-12): "el menor de (a) y (b)"; implementado.
+7. **s₀ en zona confinada**: texto NSR-10 confirmado (2026-12): `min(d/4, 8db, 24dbe, 300)` en DES (C.21.5.3.2) y en DMO (C.21.3.4.6). CivilCode usaba 6db/150 (ACI 318-14+); corregido al texto NSR-10. Si la empresa quiere el criterio más estricto debe ser una opción `[EMPRESA]` explícita.
 8. **Estaciones ETABS**: ¿las estaciones extremas reportadas son las caras de los apoyos (rigid offsets activos en todos los modelos)?
 9. **Frames vs vanos**: un vano partido en varios frames por una viga secundaria, ¿debe tratarse como un solo vano (apoyos solo en columnas)?
 10. **Combos de flexión**: ¿siempre se usan combos envolvente de ETABS (Max/Min)? Si no, la flexión de ARCO queda en cero.
@@ -722,29 +725,30 @@ Rutas relativas a `C:\00_PERSONALES\00_PROGRAMAS\04_ARCO\ARCO_Programa\DiagramaI
 
 | Requisito | DES (C.21.5, C.21.7) | DMO (C.21.3) | DMI (C.1–C.20: C.7, C.9–C.12) |
 |---|---|---|---|
-| Carga axial [GEOM-PU] | Pu ≤ Ag·f'c/10 — C.21.5.1.1 | Pu ≤ Ag·f'c/10 — C.21.3.2 (verificar texto NSR-10) | — |
+| Carga axial [GEOM-PU] | Pu ≤ Ag·f'c/10 — C.21.5.1.1 | Pu ≤ Ag·f'c/10 (si no, detallar como columna, C.21.3.5) — C.21.3.2 | — |
 | Luz libre [GEOM-LN] | Ln ≥ 4d — C.21.5.1.2 | — | — |
-| Ancho [GEOM-BW] | bw ≥ max(0.3h, 250 mm) — C.21.5.1.3 | — (bw ≥ 200 mm citado en §3.10: verificar texto NSR-10; no implementado) | — |
+| Ancho [GEOM-BW] | bw ≥ min(0.3h, 250 mm) («el más pequeño de») — C.21.5.1.3 | bw ≥ 200 mm — C.21.3.4.1 | — |
+| Excentricidad viga–columna | — | ≤ 25 % del ancho del apoyo — C.21.3.4.2 (no implementada: la entrada no tiene excentricidad; se reporta como pendiente) | — |
 | Ancho vs. apoyo [GEOM-BW-SUPPORT] | bw ≤ c2 + 2·min(c2, 0.75c1) — C.21.5.1.4 | — | — |
-| ρmin [RHO-MIN] | As ≥ min(As,min, 4/3·As,req), arriba y abajo — C.10.5.1, C.10.5.3, C.21.5.2.1 | ídem — C.10.5.1, C.10.5.3 | ídem — C.10.5.1, C.10.5.3 |
+| ρmin [RHO-MIN] | As ≥ min(As,min, 4/3·As,req), arriba y abajo — C.10.5.1, C.10.5.3, C.21.5.2.1 | As ≥ As,min (ec. C.10-3) arriba y abajo en **toda** sección, sin la excepción 4/3 (también donde Mu = 0); design() exige As corrido ≥ As,min — C.10.5.1, C.21.3.4.3 | As ≥ min(As,min, 4/3·As,req) donde hay demanda — C.10.5.1, C.10.5.3 |
 | ρmax por deformación [EPS-T] | εt ≥ 0.004 — C.10.3.5 | εt ≥ 0.004 — C.10.3.5 | εt ≥ 0.004 — C.10.3.5 |
-| ρmax absoluto [RHO-025] | ρ ≤ 0.025 — C.21.5.2.1 | — | — |
-| Barras continuas [CONT-2B] | ≥ 2 arriba y abajo — C.21.5.2.1 | ≥ 2 arriba y abajo — C.21.3.4 (verificar texto NSR-10; en ACI 318-08 solo vía la regla 1/5) | — |
-| Mn⁺ cara ≥ k·Mn⁻ cara [MN-FACE] | k = 1/2 — C.21.5.2.2 | k = 1/3 — C.21.3.4.1 | — |
-| Mn cualquier sección ≥ k·Mn,máx cara [MN-ANY] | k = 1/4 — C.21.5.2.2 | k = 1/5 — C.21.3.4.1 | — |
+| ρmax absoluto [RHO-025] | ρ ≤ 0.025 — C.21.5.2.1 | ρ ≤ 0.025 — C.21.3.4.3 | — |
+| Barras continuas [CONT-2B] | ≥ 2 arriba y abajo — C.21.5.2.1 | ≥ 2 arriba y abajo de diámetro ≥ Nº 4 (1/2") ó 12M (solo cuentan esas) — C.21.3.4.3 | — |
+| Mn⁺ cara ≥ k·Mn⁻ cara [MN-FACE] | k = 1/2 — C.21.5.2.2 | k = 1/3 — C.21.3.4.4 | — |
+| Mn cualquier sección ≥ k·Mn,máx cara [MN-ANY] | k = 1/4 — C.21.5.2.2 | k = 1/5 — C.21.3.4.4 | — |
 | Cortante de diseño [SHR-CAP] | Ve = (Mpr⁻ + Mpr⁺)/Ln + Vg, Mpr con 1.25fy y φ = 1, extremos opuestos — C.21.5.4.1 | menor de (a) (Mn⁻ + Mn⁺)/Ln + Vg con fy y (b) Vg + 2·VE (si se da `ve_E_kN`) — C.21.3.3 | cortante de análisis — C.11 |
 | Vc = 0 en 2h [en SHR/SHR-CAP I/J] | si Ve,sismo ≥ ½Vu y Pu < Ag·f'c/20 — C.21.5.4.2 | Vc íntegro | Vc íntegro — C.11.2.1.1 |
-| φ cortante | 0.75; 0.60 si Vn < V(Mn) — C.9.3.4(a) (en DES lo garantiza el diseño por capacidad) | 0.75; 0.60 si Vn < V(Mn) — C.9.3.4(a) (verificar texto NSR-10: alcance en DMO) | 0.75 — C.9.3.2.3 |
-| Longitud confinada [LO] | 2h desde cada cara — C.21.5.3.1 | 2h desde cada cara — C.21.3.4.2 | — (las zonas I/J de estribos son solo partición de despiece) |
-| Primer estribo [FIRST-HOOP] | ≤ 50 mm de la cara — C.21.5.3.2 | ≤ 50 mm — C.21.3.4.2 | — |
-| s₀ en zona confinada [S-MAX-I/J] | min(d/4, 6·db,long,mín, 150 mm) — C.21.5.3.2 (más estricto que ACI 318-08) | min(d/4, 8·db,long,mín, 24·db,estribo, 300 mm) — C.21.3.4.2 | — |
-| s fuera de zona confinada [S-MAX-C] | d/2 en toda la luz (estribos con gancho sísmico) — C.21.5.3.4; d/4 ≤ 300 si Vs > 0.33√f'c·bw·d — C.11.4.5.3 | d/2 — C.21.3.4.3; C.11.4.5.3 | d/2 ≤ 600 — C.11.4.5.1; C.11.4.5.3 |
+| φ cortante | 0.75; 0.60 si Vn < V(Mn) — C.9.3.4(a) (en DES lo garantiza el diseño por capacidad) | 0.75; 0.60 si Vn < V(Mn) — C.9.3.4(a) (el artículo cubre explícitamente DMO y DES) | 0.75 — C.9.3.2.3 |
+| Longitud confinada [LO] | 2h desde cada cara — C.21.5.3.1 | 2h desde cada cara — C.21.3.4.6 | — (las zonas I/J de estribos son solo partición de despiece) |
+| Primer estribo [FIRST-HOOP] | ≤ 50 mm de la cara — C.21.5.3.2 | ≤ 50 mm — C.21.3.4.6 | — |
+| s₀ en zona confinada [S-MAX-I/J] | min(d/4, 8·db,long,mín, 24·db,estribo, 300 mm) — C.21.5.3.2 (texto NSR-10 = ACI 318-08; el 6db/150 de ACI 318-14 no aplica) | min(d/4, 8·db,long,mín, 24·db,estribo, 300 mm) — C.21.3.4.6 | — |
+| s fuera de zona confinada [S-MAX-C] | d/2 en toda la luz (estribos con gancho sísmico) — C.21.5.3.4; d/4 ≤ 300 si Vs > 0.33√f'c·bw·d — C.11.4.5.3 | d/2 en toda la luz, estribos con gancho sísmico — C.21.3.4.8; C.11.4.5.3 | d/2 ≤ 600 — C.11.4.5.1; C.11.4.5.3 |
 | Av,min [AV-MIN] | en toda la luz — C.11.4.6.3 | en toda la luz — C.11.4.6.3 | solo si Vu > ½φVc — C.11.4.6.1, C.11.4.6.3 |
-| Soporte lateral / ramas [LEGS] | esquinas + alternas, ≤ 150 mm libres — C.21.5.3.3, C.7.10.5.3 | — (verificar texto NSR-10) | — |
-| Gancho de estribos (detallado) | cerrado, sísmico 135° + 6db ≥ 75 mm — C.21.1, C.21.5.3.6 | cerrado sísmico en 2h — C.21.3.4.2 (verificar texto NSR-10) | estándar 90°/135° — C.7.1.3 |
+| Soporte lateral / ramas [LEGS] | esquinas + alternas, ≤ 150 mm libres — C.21.5.3.3, C.7.10.5.3 | ídem en la zona de estribos cerrados — C.21.3.4.7, C.7.10.5.3 | — |
+| Gancho de estribos (detallado) | cerrado, sísmico 135° + 6db ≥ 75 mm — C.21.1, C.21.5.3.6 | estribos cerrados de confinamiento ≥ Nº 3 en 2h (C.21.3.4.6; ganchos sísmicos por definición, C.2); fuera de 2h estribos con gancho sísmico en ambos extremos (C.21.3.4.8) | estándar 90°/135° — C.7.1.3 |
 | Anclaje en apoyo extremo [ANCH] | gancho 90°: ldh = fy·db/(5.4λ√f'c) ≥ max(8db, 150) — C.21.7.5.1 | ldh = 0.24ψe·fy/(λ√f'c)·db — C.12.5 | ídem — C.12.5 |
 | Nudo interior [JOINT-20DB] | c1 ≥ 20·db de barras pasantes — C.21.7.2.3 | — | — |
 | Traslapo: clase [LAP-LEN] | clase B 1.3ld — C.12.15.1 | clase B — C.12.15.1 | clase B — C.12.15.1 |
-| Traslapo: ubicación [LAP-LOC] | fuera de nudos y de 2h desde la cara — C.21.5.2.3 | — (verificar texto NSR-10) | — |
+| Traslapo: ubicación [LAP-LOC] | fuera de nudos y de 2h desde la cara — C.21.5.2.3 | fuera de los nudos (penetración en el nudo = 0) — C.21.3.4.5 | — |
 | Traslapo: estribos [LAP-STIRRUPS] | s ≤ min(d/4, 100 mm) — C.21.5.2.3 | — | — |
 | Corte de barras [CUTOFF], 1/4 As⁺ al apoyo [POS-INTO-SUPPORT] | C.12.10.3, C.12.12.3, C.12.11.1 | ídem | ídem |

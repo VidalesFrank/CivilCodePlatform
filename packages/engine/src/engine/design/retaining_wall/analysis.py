@@ -8,7 +8,9 @@ f·Ep)/ΣH, e = B/2 − x̄, presión lineal o triangular de Meyerhof sobre la l
 La sobrecarga viva NO es estabilizante (B-M5): sus componentes verticales se excluyen de
 volcamiento y deslizamiento; para presión de contacto se toma el peor de con/sin sobrecarga.
 
-Diseño interno (B.2.4.2, H con 1.6 donde suma; verificar texto NSR-10): la reacción del suelo
+Diseño interno (B.2.4.2; H con 1.6 donde suma). B.2.4-2 y B.2.4-7 traen H; B.2.4-5 de NSR-10
+(1.2D + 1.0E + 1.0L) NO incluye H: sumarle 1.6H es una extensión (pendiente: decisión del
+ingeniero; omitir el empuje estático en sismo no es razonable para un muro). La reacción del suelo
 se obtiene de las MISMAS cargas mayoradas (corrige B-M6) y en distribución triangular se reparte
 sobre la longitud de contacto 3·(B/2 − e), no sobre B.
 """
@@ -60,8 +62,8 @@ def ultimate_combos(seismic: bool) -> list[Combo]:
     ]
     if seismic:
         out += [
-            Combo("1.2D+1.0L+1.6H+1.0E", 1.2, 1.0, True, 1.6, 1.0, "B.2.4-5 + 1.6H (B.2.4.2, verificar texto NSR-10)"),
-            Combo("1.2D+1.0L(lat)+1.6H+1.0E", 1.2, 1.0, False, 1.6, 1.0, "B.2.4-5 + 1.6H (verificar texto NSR-10)"),
+            Combo("1.2D+1.0L+1.6H+1.0E", 1.2, 1.0, True, 1.6, 1.0, "B.2.4-5 + 1.6H (pendiente: B.2.4-5 no incluye H; extensión)"),
+            Combo("1.2D+1.0L(lat)+1.6H+1.0E", 1.2, 1.0, False, 1.6, 1.0, "B.2.4-5 + 1.6H (pendiente: B.2.4-5 no incluye H; extensión)"),
             Combo("0.9D+1.6H+1.0E", 0.9, 0.0, False, 1.6, 1.0, "B.2.4-7"),
         ]
     return out

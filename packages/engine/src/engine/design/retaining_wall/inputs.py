@@ -124,8 +124,9 @@ class Water:
 
 @dataclass(frozen=True)
 class Seismic:
-    """Coeficientes pseudo-estáticos (Mononobe-Okabe). kh y kv son DATOS (H.6, verificar
-    texto NSR-10 para kh = f(Aa)); kv > 0 reduce la gravedad efectiva (factor 1 − kv).
+    """Coeficientes pseudo-estáticos (Mononobe-Okabe). kh y kv son DATOS del estudio (H.6.8 →
+    H.5.2.5: kh ≤ amax con los mínimos kh/amax de la Tabla H.5.2-1); kv > 0 reduce la gravedad
+    efectiva (factor 1 − kv).
     dPae_height_ratio: altura del incremento dinámico ΔPae sobre la base (0.6 Seed-Whitman).
     """
 
@@ -140,7 +141,7 @@ class Seismic:
 
 @dataclass(frozen=True)
 class StabilityLimits:
-    """Factores de seguridad mínimos — Tabla H.6.9-1 (verificar numeración). Se comparan
+    """Factores de seguridad mínimos — Tabla H.6.9-1 (H.6.9). Se comparan
     EXACTAMENTE (FS ≥ FS_min), nunca con el umbral C/D 0.895 (bug B-M2 de ARCO)."""
 
     overturning_static: float = 3.0
@@ -149,7 +150,7 @@ class StabilityLimits:
     sliding_seismic: float = 1.05
     ecc_divisor_static: float = 6.0  # |e| ≤ B/6
     ecc_divisor_seismic: float = 4.0  # |e| ≤ B/4
-    clause: str = "H.6.9-1 (verificar numeración NSR-10)"
+    clause: str = "Tabla H.6.9-1"
 
 
 @dataclass(frozen=True)

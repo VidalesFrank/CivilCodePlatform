@@ -114,7 +114,7 @@ def _trace(inp: GradeBeamInput, rules: GradeBeamRules, forces: list[StationForce
                 f"en x = {sr.x_Mmax_m:.2f} m"))
     if inp.settlement is not None:
         st = inp.settlement
-        tr.append(TraceStep("Asentamiento diferencial", "B.2.4-2 (T, verificar texto NSR-10)",
+        tr.append(TraceStep("Asentamiento diferencial", "B.2.4-2 (T incluye el asentamiento diferencial, B.2.2; B.1.2.1.3(a))",
                             f"M = 6·Ec·Ie·Δ/L², V = 12·Ec·Ie·Δ/L³; Ie = {st.I_factor}·Ig; Δ = {st.delta_m * 1e3:.1f} mm",
                             f"factor {st.load_factor} en combinaciones gravitacionales"))
     tr.append(TraceStep("Estaciones evaluadas", "—", f"{len(forces)} pares (combinación, estación)", ""))

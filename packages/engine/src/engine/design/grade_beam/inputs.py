@@ -11,7 +11,8 @@ columna "j" (x = span_m). Convención de `engine.design.Demand` para esta viga:
     station_m = x (m)
 
 Tres orígenes de demanda, todos EXPLÍCITOS (nunca se inventan cargas):
-1. `tie`: fuerza de amarre sísmica T = 0.25·Aa·Pu (C.15.13, verificar texto NSR-10), en
+1. `tie`: fuerza de amarre sísmica T = 0.25·Aa·Pu (C.15.13.1(a) → A.3.6.4.2; pendiente: Título A
+   no disponible para confirmar el coeficiente), en
    tracción y en compresión. Obligatoria salvo renuncia explícita (`tie_waiver`).
 2. `strap`: viga de enlace (strap) de una zapata medianera excéntrica en x = 0 — equilibrio
    con la zapata excéntrica, reacciones y diagramas M/V por combinación mayorada.
@@ -46,7 +47,7 @@ class GradeBeamGeometry:
 
 @dataclass(frozen=True)
 class TieForce:
-    """Fuerza de amarre C.15.13 (verificar texto NSR-10): T = 0.25·Aa·Pu,max.
+    """Fuerza de amarre C.15.13.1(a) → A.3.6.4.2: T = 0.25·Aa·Pu,max (pendiente: Título A no disponible).
 
     Aa: coeficiente de aceleración pico efectiva (A.2.2, adimensional; ARCO lo rotulaba "m²").
     Pu_max_column_kN: carga axial MAYORADA de la columna más cargada de las que conecta la viga.
@@ -113,8 +114,9 @@ class DifferentialSettlement:
     """Asentamiento diferencial Δ entre extremos (del estudio geotécnico).
 
     I_factor: Ie/Ig de la sección fisurada (0.35, C.10.10.4.1 para vigas).
-    load_factor: factor de la acción impuesta en combinaciones gravitacionales (1.2 T de
-    B.2.4-2, verificar texto NSR-10). No se suma a las combinaciones sísmicas.
+    load_factor: factor de la acción impuesta en combinaciones gravitacionales (1.2·T de
+    B.2.4-2; T incluye el asentamiento diferencial, B.2.2). No se suma a las combinaciones
+    sísmicas (B.2.4-5 y B.2.4-7 no contienen T).
     """
 
     delta_m: float

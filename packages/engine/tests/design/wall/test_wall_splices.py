@@ -3,7 +3,7 @@
 ld (C.12.2.2, condición favorable, f'c 28 ⇒ √f'c = 5.2915, fy 420):
   #5: 420·15.9/(2.1·5.2915) = 600.96 mm      #8: 420·25.4/(1.7·5.2915) = 1185.9 mm
   #4 horizontal (barra superior ψt = 1.3): 1.3·420·12.7/(2.1·5.2915) = 624.0 mm
-Traslapo clase B (C.12.15.1) = 1.3·(factor·ld); factor 1.25 en zona de fluencia (C.21.9.2.3c) DES/DMO.
+Traslapo clase B (C.12.15.1) = 1.3·(factor·ld); factor 1.25 en zona de fluencia (C.21.9.2.4c) DES/DMO.
 """
 
 import math
@@ -45,7 +45,7 @@ def test_ld_hand_values():
 
 @pytest.mark.parametrize("level, zone, b, expected", [
     (DES, True, "#5", 1.3 * 1.25 * 600.96),  # 976.6 mm
-    (DMO, True, "#5", 1.3 * 1.25 * 600.96),  # factor DMO 1.25 (verificar texto NSR-10)
+    (DMO, True, "#5", 1.3 * 1.25 * 600.96),  # factor DMO 1.25 (C.21.4.4 → C.21.9.2.4(c))
     (DMI, True, "#5", 1.3 * 600.96),  # 781.2 mm: C.12.15 sin factor
     (DES, False, "#5", 1.3 * 600.96),
     (DMO, False, "#5", 1.3 * 600.96),
@@ -131,10 +131,10 @@ def test_check_vertical_lap_by_level(level, lap, passes):
 
 
 @pytest.mark.parametrize("level, kind, passes", [
-    (DES, SpliceType.MECHANICAL_T1, False),  # C.21.1.6.1: no en zona de fluencia
+    (DES, SpliceType.MECHANICAL_T1, False),  # C.21.1.6.2: no en zona de fluencia
     (DES, SpliceType.WELDED, False),  # C.21.1.7.1
     (DES, SpliceType.MECHANICAL_T2, True),
-    (DMO, SpliceType.MECHANICAL_T1, False),  # verificar texto NSR-10 (configurable)
+    (DMO, SpliceType.MECHANICAL_T1, False),  # C.21.4.4 → C.21.9.2.4(d) → C.21.1.6.2
     (DMO, SpliceType.MECHANICAL_T2, True),
     (DMI, SpliceType.MECHANICAL_T1, True),  # C.12.14.3: sin restricción de ubicación
     (DMI, SpliceType.WELDED, True),

@@ -387,7 +387,7 @@ def _dowels(an: Analysis, level: Dissipation, cands: tuple[Bar, ...]) -> Dowels:
     if level == Dissipation.DES:
         n = max(4, col.n_bars or 0)  # todas las barras de la columna llegan a la zapata (C.21.12.2.1)
     elif level == Dissipation.DMO:
-        n = max(4, col.n_bars or 0)  # ídem, criterio conservador (verificar alcance DMO)
+        n = max(4, col.n_bars or 0)  # ídem, [EMPRESA] criterio conservador (C.21.12 rige solo DES)
     else:  # DMI: solo el área de C.15.8
         n = 4
     n = max(n, math.ceil(req / b.area_mm2 - 1e-9))

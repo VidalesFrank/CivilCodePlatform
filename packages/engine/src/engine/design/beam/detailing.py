@@ -22,12 +22,12 @@ from ..common.materials import Materials
 from ..common.rebar import Bar
 from .rules import LevelRules
 
-FIRST_HOOP_MAX_MM = 50.0  # C.21.5.3.2 / C.21.3.4.2
+FIRST_HOOP_MAX_MM = 50.0  # C.21.5.3.2 / C.21.3.4.6
 LATERAL_SUPPORT_CLEAR_MM = 150.0  # C.7.10.5.3
 
 
 def confinement_length(h_mm: float, rules: LevelRules) -> Calc:
-    """Lo = 2h desde la cara (DES C.21.5.3.1, DMO C.21.3.4.2). En DMI no hay zona confinada."""
+    """Lo = 2h desde la cara (DES C.21.5.3.1, DMO C.21.3.4.6). En DMI no hay zona confinada."""
     if rules.lo_clause is None:
         raise ValueError(f"{rules.level}: no hay longitud de confinamiento normativa")
     return Calc(2.0 * h_mm, "mm", rules.lo_clause, f"Lo = 2h = 2·{h_mm:.0f}")
@@ -36,8 +36,8 @@ def confinement_length(h_mm: float, rules: LevelRules) -> Calc:
 def s0_max(rules: LevelRules, d_mm: float, db_long_min_mm: float, db_tie_mm: float) -> Calc:
     """Separación máxima en la zona confinada según el nivel.
 
-    DES (C.21.5.3.2): min(d/4, 6·db,long, 150 mm) — más estricto que ACI 318-08 (8db, 24dbe, 300).
-    DMO (C.21.3.4.2): min(d/4, 8·db,long, 24·db,estribo, 300 mm).
+    DES (C.21.5.3.2) y DMO (C.21.3.4.6): min(d/4, 8·db,long, 24·db,estribo, 300 mm) — texto NSR-10
+    (= ACI 318-08; el 6db/150 mm es de ACI 318-14 y no aplica).
     """
     r = rules.s0
     if r is None:
@@ -53,7 +53,7 @@ def s0_max(rules: LevelRules, d_mm: float, db_long_min_mm: float, db_tie_mm: flo
 
 
 def s_max_general(rules: LevelRules, d_mm: float, Vs_req_kN: float, bw_mm: float, mat: Materials) -> Calc:
-    """Fuera de la zona confinada: d/2 ≤ 600 (DMI C.11.4.5.1; DMO C.21.3.4.3; DES C.21.5.3.4) y
+    """Fuera de la zona confinada: d/2 ≤ 600 (DMI C.11.4.5.1; DMO C.21.3.4.8; DES C.21.5.3.4) y
     d/4 ≤ 300 si Vs > 0.33√f'c·bw·d (C.11.4.5.3, todos los niveles)."""
     lim = 0.33 * mat.sqrt_fc * bw_mm * d_mm / 1e3
     if Vs_req_kN > lim:

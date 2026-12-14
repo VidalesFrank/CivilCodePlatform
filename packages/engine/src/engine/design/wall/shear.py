@@ -151,12 +151,12 @@ def rho_minimums(inp: WallDesignInput, s: WallSection, mat: Materials, Vu_kN: fl
 
 
 def curtains_required(s: WallSection, mat: Materials, Vu_kN: float, dissipation: Level) -> Calc:
-    """C.21.9.2.2 (Vu > 0.17λ√f'c·Acv, DES/DMO según la matriz) y C.14.3.4 (tw > 250 mm, todos)."""
+    """C.21.9.2.3 (Vu > 0.17λ√f'c·Acv, DES/DMO según la matriz) y C.14.3.4 (tw > 250 mm, todos)."""
     lr = as_rules(dissipation)
     lim = 0.17 * mat.lambda_ * mat.sqrt_fc * s.Acv_mm2 / 1e3
     reasons = []
     if lr.curtains_by_shear and Vu_kN > lim:
-        reasons.append(f"Vu = {Vu_kN:.0f} > 0.17λ√f'c·Acv = {lim:.0f} kN (C.21.9.2.2)")
+        reasons.append(f"Vu = {Vu_kN:.0f} > 0.17λ√f'c·Acv = {lim:.0f} kN (C.21.9.2.3)")
     if s.tw_mm > 250.0:
         reasons.append(f"tw = {s.tw_mm:.0f} > 250 mm (C.14.3.4)")
     n = 2 if reasons else 1

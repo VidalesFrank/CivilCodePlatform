@@ -36,7 +36,7 @@ def test_traslapo_des_mitad_central():
       (cb + Ktr)/db = 78.0/19.1 = 4.08 → 2.5; ψs = 0.8 (#6):
       ld = 420/(1.1·√28)·(0.8/2.5)·19.1 = 441.0 mm ⇒ gobierna (menor; ambos métodos permitidos).
     Clase B: ls = 1.3·441.0 = 573.3 mm (C.12.15.1).
-    DES ln = 2 600: zona [650, 1 950] (C.21.6.3.3) = 1 300 mm ⇒ C/D = 1300/573.3 = 2.268;
+    DES ln = 2 600: zona [650, 1 950] (C.21.6.3.2) = 1 300 mm ⇒ C/D = 1300/573.3 = 2.268;
     centrado: inicio = 1 300 − 286.6 = 1 013.4 mm sobre la losa."""
     res = _res()
     sp = res.reinforcement.splice

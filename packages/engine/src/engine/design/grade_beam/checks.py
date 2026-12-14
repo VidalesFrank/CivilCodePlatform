@@ -97,10 +97,10 @@ def tie_checks(s: BeamSection, T: float, umbral: float) -> list[Check]:
     phiC = s.curve_sag.phiPn_max_kN
     P0 = s.curve_sag.P0_kN
     return [
-        cd_check("GB-AX-T", "C.15.13 (verificar texto NSR-10), C.9.3.2.1",
+        cd_check("GB-AX-T", "C.15.13.1(a), C.9.3.2.1",
                  "Fuerza de amarre en tracción", phiT, T, umbral=umbral, unit="kN",
                  equation=f"φTn = 0.90·fy·Ast = 0.90·{fy:.0f}·{Ast:.0f}/1e3 = {phiT:.1f} kN; T = {T:.1f} kN"),
-        cd_check("GB-AX-C", "C.15.13 (verificar texto NSR-10), C.10.3.6.2",
+        cd_check("GB-AX-C", "C.15.13.1(a), C.10.3.6.2",
                  "Fuerza de amarre en compresión", phiC, T, umbral=umbral, unit="kN",
                  equation=f"φPn,max = 0.65·0.80·P0 = 0.52·{P0:.1f} = {phiC:.1f} kN; T = {T:.1f} kN",
                  note="Pandeo no verificado: la viga está arriostrada lateralmente por el suelo."),

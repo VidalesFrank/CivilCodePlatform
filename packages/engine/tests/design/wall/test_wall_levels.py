@@ -60,7 +60,7 @@ def test_rho_min_by_level(level, Vu, rho_l, rho_t):
 
 @pytest.mark.parametrize("level, n", [(DES, 2), (DMO, 2), (DMI, 1)])
 def test_curtains_by_level(level, n):
-    """Vu = 720 > 0.17·5.2915·800000 = 719.6 kN: 2 cortinas en DES/DMO (C.21.9.2.2); DMI solo C.14.3.4."""
+    """Vu = 720 > 0.17·5.2915·800000 = 719.6 kN: 2 cortinas en DES/DMO (C.21.9.2.3); DMI solo C.14.3.4."""
     s = _inp(30.0).sections[0]
     assert curtains_required(s, M28, 720.0, level).value == n
 
@@ -90,13 +90,21 @@ def test_shear_by_level(level, Vc, Vs, Vmax):
 
 @pytest.mark.parametrize("level, phi", [(DES, 0.60), (DMO, 0.60), (DMI, 0.75)])
 def test_phi_by_level(level, phi):
-    """Vn = 2000 < V(Mn) = 2500: C.9.3.4(a) ⇒ 0.60 en DES y DMO (DMO: verificar alcance); DMI 0.75."""
-    assert phi_shear_wall(level, 2000.0, 2500.0).value == phi
+    """Vn = 2000 < V(Mn) = 2500: C.9.3.4(a) ⇒ 0.60 en DES y DMO (C.9.3.4 rige estructuras DMO y DES,
+    no es opcional); DMI 0.75 (C.9.3.2.3)."""
+    c = phi_shear_wall(level, 2000.0, 2500.0)
+    assert c.value == phi
+    assert c.clause == ("C.9.3.2.3" if level == DMI else "C.9.3.4(a)")
 
 
-def test_phi_dmo_configurable():
-    lr = level_rules(DesignOptions(dissipation=DMO, company={"wall_dmo_phi_060": False}))
-    assert phi_shear_wall(lr, 2000.0, 2500.0).value == 0.75
+def test_dmo_valores_normativos_sustituidos_se_informan():
+    """Los valores DMO de C.21.4.4 son NSR-10: sin sustitución no hay nota; si la empresa los cambia,
+    la nota lo informa con el valor normativo."""
+    assert level_rules(DMO).note == ""
+    lr = level_rules(DesignOptions(dissipation=DMO, company={"wall_dmo_drift_min": 0.005, "wall_dmo_ash_coef": 0.06}))
+    assert lr.drift_min == 0.005
+    assert "wall_dmo_drift_min = 0.005" in lr.note and "C.21.4.4.1" in lr.note
+    assert "wall_dmo_ash_coef" not in lr.note  # igual al valor NSR-10
 
 
 # --------------------------------------------------------------------------- elementos de borde
@@ -104,7 +112,7 @@ def test_phi_dmo_configurable():
 
 @pytest.mark.parametrize("level, c_lim", [
     (DES, 4000 / (600 * 0.007)),  # δu/hw = 0.05/30 = 0.00167 < 0.007 ⇒ 952.38 mm
-    (DMO, 4000 / (600 * 0.0035)),  # mínimo DMO 0.0035 (verificar) ⇒ 1904.76 mm
+    (DMO, 4000 / (600 * 0.0035)),  # mínimo DMO 0.0035 (C.21.4.4.1) ⇒ 1904.76 mm
 ])
 def test_c_lim_by_level(level, c_lim):
     lr = level_rules(level)
@@ -113,24 +121,35 @@ def test_c_lim_by_level(level, c_lim):
 
 @pytest.mark.parametrize("level, req, disc", [(DES, 5.6, 4.2), (DMO, 8.4, 6.16)])
 def test_stress_thresholds_by_level(level, req, disc):
-    """σ requerir / descontinuar: DES 0.20/0.15·28; DMO 0.30/0.22·28 (verificar texto NSR-10)."""
+    """σ requerir / descontinuar: DES 0.20/0.15·28 (C.21.9.6.3); DMO 0.30/0.22·28 (C.21.4.4.2)."""
     lr = level_rules(level)
     assert (lr.sigma_require * 28, lr.sigma_discontinue * 28) == pytest.approx((req, disc))
 
 
 @pytest.mark.parametrize("level, ash", [(DES, 336.0), (DMO, 224.0)])
 def test_ash_by_level(level, ash):
-    """Ash = k·s·bc·f'c/fyt con s 100, bc 560: DES k = 0.09 ⇒ 336 mm²; DMO k = 0.06 ⇒ 224 mm²."""
+    """Ash = k·s·bc·f'c/fyt con s 100, bc 560: DES k = 0.09 (C.21-8) ⇒ 336 mm²;
+    DMO k = 0.06 (C.21.4.4.3 → C.21-3) ⇒ 224 mm²."""
     assert ash_required(level_rules(level).ash_coef, 100, 560, 28, 420).value == pytest.approx(ash)
 
 
 @pytest.mark.parametrize("level, smax", [
-    (DES, 250 / 3),  # min(b/3 = 83.3, 6·19.1 = 114.6, s0(hx 200) = 150)
-    (DMO, 125.0),  # min(8·19.1 = 152.8, 16·9.5 = 152, b/2 = 125, 150)
+    (DES, 250 / 3),  # min(b/3 = 83.3, 6·19.1 = 114.6, s0(hx 200) = 150) — C.21.9.6.4(c)
+    # DMO C.21.4.4.3: límite (c) = b/2 = 125 pero no menor de 150 ⇒ 150;
+    # s = min(8·19.1 = 152.8, 16·9.5 = 152, max(125, 150) = 150, 150) = 150 (antes 125 con b/2 sin piso)
+    (DMO, 150.0),
 ])
 def test_eb_spacing_by_level(level, smax):
     lr = level_rules(level)
     assert eb_spacing_max(250, 19.1, 200, lr.eb_spacing_model, 9.5).value == pytest.approx(smax)
+
+
+def test_eb_spacing_dmo_b_grande_y_8db():
+    """DMO, b = 400, #5 (15.9) con estribo #3: (c) = max(200, 150) = 200 no gobierna;
+    s = min(8·15.9 = 127.2, 16·9.5 = 152, 200, 150) = 127.2 mm (C.21.3.5.6(a))."""
+    c = eb_spacing_max(400, 15.9, 200, level_rules(DMO).eb_spacing_model, 9.5)
+    assert c.value == pytest.approx(127.2)
+    assert c.clause == "C.21.4.4.3 → C.21.3.5.6(a)-(d)"
 
 
 @pytest.mark.parametrize("level, special, hx, edge, hook, anchor, support", [
@@ -180,9 +199,9 @@ E2E = {
     #      φVn/Vu = 0.75·(899.56 + 0.0025244·420000)/1000 = 1.4699; σ/5.6 = 1.161 ⇒ EB especial.
     DES: dict(curt=2, h=("#3", 225.0), v=("#3", 225.0), vn=0.75 * (899.56 + 2 * 71 / (225 * 250) * 420000) / 1000,
               esf=6.5 / 5.6, special=True, clim=952.38, status="ok"),
-    # DMO: mismo cortante/malla; σ/8.4 = 0.774 ⇒ sin EB especial; c_lim con 0.0035 = 1904.76; aviso "verificar".
+    # DMO: mismo cortante/malla; σ/8.4 = 0.774 ⇒ sin EB especial; c_lim con 0.0035 = 1904.76 (C.21.4.4.1).
     DMO: dict(curt=2, h=("#3", 225.0), v=("#3", 225.0), vn=0.75 * (899.56 + 2 * 71 / (225 * 250) * 420000) / 1000,
-              esf=6.5 / 8.4, special=False, clim=1904.76, status="warn"),
+              esf=6.5 / 8.4, special=False, clim=1904.76, status="ok"),
     # DMI: C.11.9 con d = 3200: Vc = 719.6; 1 cortina (tw = 250 no > 250); ρt ≥ 0.0025 (Vu > 0.5φVc = 269.9):
     #      #3@100 → 0.00284, #4@200 → 0.00258, #5@300 → 0.00265 ⇒ #4@200; φVn/Vu = 0.75·(719.6 + 0.00258·336000)/1000.
     DMI: dict(curt=1, h=("#4", 200.0), v=("#4", 200.0), vn=0.75 * (719.63 + 129 / (200 * 250) * 336000) / 1000,

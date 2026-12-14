@@ -105,11 +105,12 @@ def test_dimension_menor_tope_450mm():
     assert by_id(module().check(inp, r, EMPTY, opts("DES")), "GB-DIM-MIN").value == pytest.approx(1.0, rel=REL)
 
 
-@pytest.mark.parametrize("level,smax", [("DES", 150.0), ("DMO", 150.0), ("DMI", 166.275)])
+@pytest.mark.parametrize("level,smax", [("DES", 150.0), ("DMO", 150.0), ("DMI", 150.0)])
 def test_separacion_de_estribos_por_nivel(level, smax):
     # b = 0.30, h = 0.40, #5 y E#3, rec. 50: d = 400 − 50 − 9.5 − 7.95 = 332.55 mm
     # C.7.10.5.2: min(16·15.9 = 254.4, 48·9.5 = 456, 300) = 254.4 ; C.11.4.5.1: d/2 = 166.3
-    # DES (C.21.12.3.2) y DMO (C.15.13, verificar): min(bmin/2 = 150, 300) = 150
+    # C.15.13.4 (los tres niveles; en DES además C.21.12.3.2): min(bmin/2 = 150, 300) = 150.
+    # DMI antes quedaba en d/2 = 166.3 (s = 160 cumplía); con C.15.13.4 s = 160 > 150 no cumple.
     r = GradeBeamReinforcement("#5", 2, "#5", 2, Stirrups("#3", 2, 160.0))
     c = by_id(module().check(VF1, r, EMPTY, opts(level)), "GB-STIR")
     assert c.limit == pytest.approx(smax, rel=REL)

@@ -67,18 +67,34 @@ def test_soporte_lateral_insuficiente():
 
 
 def test_dmo_lo_y_so():
-    """DMO, ln = 2.4 m: lo = max(600, 400, 500) = 600 mm;
-    so = min(8·19.1 = 152.8, 16·9.5 = 152, 400/3 = 133.3, 150) = 133.3 mm."""
+    """DMO, ln = 2.4 m: lo = max(600, 400, 500) = 600 mm (C.21.3.5.6(e)-(g));
+    so = min(8·19.1 = 152.8, 16·9.5 = 152, 400/3 = 133.3, 150) = 133.3 mm (C.21.3.5.6(a)-(d)).
+    hx ≤ 350 mm también en DMO (C.21.3.5.8): hx = 321.3 mm (mismo armado que el caso DES)."""
     res = _res(2400, Dissipation.DMO, TransverseBars("#3", 125, 150, legs_x=3, legs_y=2))
     assert _by_id(res, "col.conf.lo").demand == pytest.approx(600.0)
     assert _by_id(res, "col.conf.s_lo").value == pytest.approx(125 / (400 / 3), rel=1e-6)
-    assert all(c.id != "col.conf.hx" for c in res.checks)  # hx ≤ 350 es solo DES
+    hx = _by_id(res, "col.conf.hx")
+    assert hx.clause == "C.21.3.5.8"
+    assert hx.value == pytest.approx(321.27 / 350, rel=1e-4)
+
+
+def test_dmo_s_fuera_de_lo_dos_veces_s_lo():
+    """C.21.3.5.11: fuera de lo s ≤ 2·s(lo), además de C.7.10.5.2 = min(16·19.1 = 305.6, 48·9.5 = 456,
+    400) = 305.6 mm. Con s(lo) = 100 ⇒ límite = min(200, 305.6) = 200 mm: s = 250 NO cumple
+    (C/D 1.25; con solo C.7.10.5.2 habría pasado). Con s(lo) = 125, s = 250 ≤ 250 sí cumple."""
+    res = _res(2400, Dissipation.DMO, TransverseBars("#3", 100, 250, legs_x=3, legs_y=2))
+    c = _by_id(res, "col.conf.s_mid")
+    assert c.clause == "C.21.3.5.11, C.7.10.5.2"
+    assert c.value == pytest.approx(250 / 200)
+    assert not c.passes
+    c2 = _by_id(_res(2400, Dissipation.DMO, TransverseBars("#3", 125, 250, legs_x=3, legs_y=2)), "col.conf.s_mid")
+    assert c2.value == pytest.approx(1.0) and c2.passes
 
 
 def test_espiral_des_a_mano():
     """Circular D = 500, espiral #3 @ 60 mm, rec. libre 40 ⇒ Dc = 420 mm.
     Ag/Ach − 1 = (500/420)² − 1 = 0.41723.
-    ρs,req = max(0.45·0.41723·28/420 = 0.012517, 0.12·28/420 = 0.008) = 0.012517 (C.10-5, C.21-3).
+    ρs,req = max(0.45·0.41723·28/420 = 0.012517, 0.12·28/420 = 0.008) = 0.012517 (C.10-5, C.21-6).
     ρs = 4·71/(420·60) = 0.011270 ⇒ C/D = 0.900 < 1. Paso libre = 60 − 9.5 = 50.5 mm (25–75 ✓)."""
     geom = ColumnGeometry.circ(500, 3000)
     inp = ColumnInput(geom, M28, transverse_type=TransverseType.SPIRAL)

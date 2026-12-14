@@ -2,13 +2,14 @@
 
 DES — C.21.6.4: lo = max(h_max, ln/6, 450 mm) (C.21.6.4.1, con la luz libre REAL, corrige
 A4/A4b); hx ≤ 350 mm (C.21.6.4.2); so = min(b_min/4, 6·db,min, 100 + (350 − hx)/3 ∈ [100, 150])
-(C.21.6.4.3, corrige A4c); Ash ≥ max(0.3·s·bc·f'c/fyt·(Ag/Ach − 1), 0.09·s·bc·f'c/fyt)
-(C.21-4, C.21-5); espiral o aro circular ρs ≥ max(0.45(Ag/Ach − 1)f'c/fyt, 0.12f'c/fyt)
-(C.10-5, C.21-3); fuera de lo s ≤ min(6·db, 150 mm) (C.21.6.4.5).
+(C.21.6.4.3, C.21-5, corrige A4c); Ash ≥ max(0.3·s·bc·f'c/fyt·(Ag/Ach − 1), 0.09·s·bc·f'c/fyt)
+(C.21-7, C.21-8); espiral o aro circular ρs ≥ max(0.45(Ag/Ach − 1)f'c/fyt, 0.12f'c/fyt)
+(C.10-5, C.21-6); fuera de lo s ≤ min(6·db, 150 mm) (C.21.6.4.5).
 
-DMO — C.21.3.5 *(coeficientes a verificar con el texto NSR-10, ver methodology §3 paso 6)*:
-lo = max(ln/6, h_max, 500 mm); so = min(8·db,min, 16·dbe, b_min/3, 150 mm); Ash con 0.20/0.06;
-circular ρs ≥ 0.08f'c/fyt (y C.10-5 si es espiral); fuera de lo C.7.10.5.2.
+DMO — C.21.3.5: lo = max(ln/6, h_max, 500 mm) (C.21.3.5.6(e)-(g)); so = min(8·db,min, 16·dbe,
+b_min/3, 150 mm) (C.21.3.5.6(a)-(d)); hx ≤ 350 mm (C.21.3.5.8); Ash ≥ max(0.20·…·(Ag/Ach − 1),
+0.06·s·bc·f'c/fyt) (C.21-2, C.21-3); espiral o aro circular ρs ≥ max(0.08f'c/fyt (C.21-1), C.10-5)
+(C.21.3.5.5); fuera de lo s ≤ 2·s(lo) (C.21.3.5.11) y ≤ C.7.10.5.2.
 
 DMI — C.7.10: s ≤ min(16·db, 48·dbe, b_min) (C.7.10.5.2); espiral C.10-5 (C.10.9.3).
 
@@ -107,12 +108,19 @@ def s_general_max(geom: ColumnGeometry, db_long_min: float, tie: Bar, clause: st
                 f"s = min(16db = {16 * db_long_min:.1f}, 48dbe = {48 * tie.db_mm:.1f}, b = {geom.min_dim:.0f}) mm")
 
 
-def s_mid_max(geom: ColumnGeometry, dissipation: Dissipation, db_long_min: float, tie: Bar) -> Calc:
+def s_mid_max(geom: ColumnGeometry, dissipation: Dissipation, db_long_min: float, tie: Bar,
+              s_lo_mm: float = math.inf) -> Calc:
+    """Separación máxima fuera de lo. En DMO depende de la separación USADA en lo (s_lo_mm)."""
     R = rules(dissipation)
     if R.s_mid_rule == "des":
         v = min(6.0 * db_long_min, 150.0)
         return Calc(v, "mm", R.s_mid_clause, f"s = min(6db = {6 * db_long_min:.1f}, 150) mm")
-    return s_general_max(geom, db_long_min, tie, R.s_mid_clause)
+    gen = s_general_max(geom, db_long_min, tie, R.s_mid_clause)
+    if R.s_mid_rule == "dmo":
+        # C.21.3.5.11: misma disposición que en lo, s ≤ 2·s(lo); además el general C.7.10.5.2
+        v = min(2.0 * s_lo_mm, gen.value)
+        return Calc(v, "mm", R.s_mid_clause, f"s = min(2·s(lo) = {2 * s_lo_mm:.1f}, C.7.10.5.2 = {gen.value:.1f}) mm")
+    return gen
 
 
 def tie_bar_min(lb: LongitudinalBars) -> int:
@@ -238,7 +246,7 @@ def confinement_checks(geom: ColumnGeometry, mat: Materials, lb: LongitudinalBar
     checks.append(ratio_check("col.conf.s_lo", so.clause, "Separación del refuerzo transversal en lo",
                               tb.s_lo_mm / so.value, 1.0,
                               equation=f"s = {tb.s_lo_mm:.0f} mm ≤ {so.equation} = {so.value:.0f} mm"))
-    sm = s_mid_max(geom, dissipation, db_min, tie)
+    sm = s_mid_max(geom, dissipation, db_min, tie, tb.s_lo_mm)
     checks.append(ratio_check("col.conf.s_mid", sm.clause, "Separación del refuerzo transversal fuera de lo",
                               tb.s_mid_mm / sm.value, 1.0,
                               equation=f"s = {tb.s_mid_mm:.0f} mm ≤ {sm.equation} = {sm.value:.0f} mm"))

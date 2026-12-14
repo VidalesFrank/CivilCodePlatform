@@ -67,7 +67,8 @@ def test_n1_des_barras_de_columna_a_traccion_con_gancho():
 def test_n1_dmo_igual_que_des_criterio_conservador():
     c = ids(run(Dissipation.DMO))["FTG-COL-LDH"]
     assert c.demand == pytest.approx(391.1, rel=REL)
-    assert "verificar" in c.clause
+    # C.21.12 rige solo DES (C.21.12.1.1): en DMO es criterio de empresa, rotulado como tal
+    assert "[EMPRESA]" in c.clause and "solo DES" in c.clause
 
 
 def test_n1_dmi_solo_compresion_recta():
@@ -84,7 +85,7 @@ def test_n1_dmi_solo_compresion_recta():
 
 @pytest.mark.parametrize(("lv", "req", "passes"), [
     (Dissipation.DES, 4080.0, False),  # C.21.12.2.1: continúan todas las barras de la columna
-    (Dissipation.DMO, 4080.0, False),  # ídem (verificar alcance DMO)
+    (Dissipation.DMO, 4080.0, False),  # ídem, [EMPRESA] criterio conservador (C.21.12 solo DES)
     (Dissipation.DMI, 800.0, True),    # C.15.8.2.1
 ])
 def test_n2_area_de_dovelas_por_nivel(lv, req, passes):
@@ -104,9 +105,10 @@ def test_n3_des_sin_empalme_en_la_base():
     assert lv.dowel_splice_length_mm == pytest.approx(1780.2, rel=REL)
 
 
-def test_n3_dmo_traslapo_a_traccion_sobre_la_zapata():
+def test_n3_dmo_sin_empalme_en_la_base():
+    # C.21.3.5.3 (columnas DMO): traslapos solo en la mitad central, a tracción ⇒ igual que DES
     lv = run(Dissipation.DMO).reinforcement.level
-    assert "sobre la zapata" in lv.dowel_splice and "clase B" in lv.dowel_splice
+    assert "mitad central" in lv.dowel_splice and "C.21.3.5.3" in lv.dowel_splice
     assert lv.dowel_splice_length_mm == pytest.approx(1780.2, rel=REL)
 
 
@@ -191,7 +193,7 @@ def test_n5_sin_parrilla_superior_no_cumple_en_ningun_nivel():
     (Dissipation.DES, "C.21.12.3"), (Dissipation.DMO, "C.15.13"), (Dissipation.DMI, "amenaza baja"),
 ])
 def test_n9_viga_de_amarre_reportada(lv, text):
-    # T = 0.25·Aa·Pu = 0.25·0.25·800 = 50 kN (verificar texto NSR-10)
+    # T = 0.25·Aa·Pu = 0.25·0.25·800 = 50 kN (C.15.13.1(a) → A.3.6.4.2; pendiente: Título A no disponible)
     i = FootingInput(**{**inp().__dict__, "Aa": 0.25})
     d = run(lv, i=i).reinforcement.level
     assert text in d.tie_beam
@@ -216,9 +218,9 @@ def test_check_misma_zapata_iguales_donde_la_norma_no_distingue(lv):
 
 @pytest.mark.parametrize(("lv", "h", "dowels"), [
     # DES/DMO: ldh(#8) = 391.1 ⇒ h − 75 − 15.9 − 12.7 ≥ 391.1 ⇒ h ≥ 0.495 → 0.50 m; 8#8 dovelas
-    # proyección N3: DES 3000/4 + 1780.2 = 2530 → 2550; DMO 1780.2 → 1800; DMI 757.4 → 800 mm
+    # proyección N3: DES (C.21.6.3.2) y DMO (C.21.3.5.3): 3000/4 + 1780.2 = 2530 → 2550; DMI 757.4 → 800 mm
     (Dissipation.DES, 0.50, Dowels("#8", 8, 2550.0)),
-    (Dissipation.DMO, 0.50, Dowels("#8", 8, 1800.0)),
+    (Dissipation.DMO, 0.50, Dowels("#8", 8, 2550.0)),
     # DMI: gobierna punzonamiento como en la zapata concéntrica de test_footing_design (h = 0.40);
     # dovelas 0.005·Ag = 800 ⇒ 4#8 (mínimo 4 barras)
     (Dissipation.DMI, 0.40, Dowels("#8", 4, 800.0)),
@@ -240,8 +242,8 @@ def test_design_por_nivel(lv, h, dowels):
 
 
 @pytest.mark.parametrize(("lv", "req", "clause"), [
-    (Dissipation.DES, 750.0 + 1780.2, "C.21.6.3.3"),  # solo en la mitad central de la columna
-    (Dissipation.DMO, 1780.2, "C.12.17.2"),           # tracción clase B en la base
+    (Dissipation.DES, 750.0 + 1780.2, "C.21.6.3.2"),  # solo en la mitad central de la columna
+    (Dissipation.DMO, 750.0 + 1780.2, "C.21.3.5.3"),  # ídem en columnas DMO (antes: 1780.2 en la base)
     (Dissipation.DMI, 757.4, "C.12.16.1"),            # Pu > 0 sin momento ⇒ compresión
 ])
 def test_n3_empalme_requerido_por_nivel(lv, req, clause):
@@ -265,9 +267,10 @@ def test_n3_sin_proyeccion_no_cumple(lv):
     assert not ids(run(lv, r=reinf(Dowels("#8", 8))))["FTG-SPLICE"].passes
 
 
-def test_n3_des_sin_luz_de_columna_no_cumple():
+@pytest.mark.parametrize("lv", [Dissipation.DES, Dissipation.DMO])
+def test_n3_des_dmo_sin_luz_de_columna_no_cumple(lv):
     i = FootingInput(**{**inp().__dict__, "column": Column(0.4, bar="#8", n_bars=8)})
-    assert not ids(run(Dissipation.DES, i=i))["FTG-SPLICE"].passes
+    assert not ids(run(lv, i=i))["FTG-SPLICE"].passes
 
 
 # ----------------------------------------------------------------- N4 como verificación: FTG-CONF-*

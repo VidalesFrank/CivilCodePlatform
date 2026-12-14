@@ -152,7 +152,7 @@ class ColumnInput:
     scwb_sum_mnb_m2_kNm: float | None = None
     scwb_mnc_above_m3_kNm: float | None = None
     scwb_mnc_above_m2_kNm: float | None = None
-    # DMO C.21.3.3(b): cortante máximo de las combinaciones con E amplificado (kN), por eje.
+    # DMO C.21.3.3(b): cortante máximo de las combinaciones con E tomado como 2.0·E (kN), por eje.
     shear_amplified_e_v2_kN: float | None = None
     shear_amplified_e_v3_kN: float | None = None
 

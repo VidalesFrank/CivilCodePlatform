@@ -4,6 +4,11 @@ Una rama explícita por nivel (DES / DMO / DMI) para cada fila que varía (N1–
 filas que no varían (N6–N8, N10, N11) se implementan una sola vez en los demás módulos y se
 dejan documentadas aquí. Prohibido el atajo "DES o no-DES" (regla 6 del contrato).
 
+Alcance verificado contra el texto NSR-10 (2026-12): C.21.12 rige SOLO para DES (C.21.12.1.1).
+En DMO, N1 y N2 conservan el criterio DES como decisión [EMPRESA] conservadora (no es exigencia
+normativa); N3 en DMO sí es normativo: C.21.3.5.3 (empalmes de columnas DMO solo en la mitad
+central y a tracción).
+
 N1 anclaje de barras de columna   N2 área de dovelas            N3 empalme dovela–columna (FTG-SPLICE)
 N4 confinamiento en la zapata (FTG-CONF-*)   N5 refuerzo superior por levantamiento
 N9 vigas de amarre (solo se reporta: es otro módulo)
@@ -62,10 +67,10 @@ def dowel_area_required_mm2(level: Dissipation | str, Pu_max: float, Pu_min: flo
     phiBn, _ = bearing_capacity_kN(g, col, mat)
     a_min = 0.005 * col.area_m2 * 1e6  # C.15.8.2.1
     a_exc = max(Pu_max - phiBn, 0.0) * 1e3 / (PHI_BEARING * mat.fy_MPa)  # C.15.8.1.2
-    a_ten = max(-Pu_min, 0.0) * 1e3 / (PHI_TENSION_DOWEL * mat.fy_MPa)  # C.15.8.1.3 (verificar numeración)
+    a_ten = max(-Pu_min, 0.0) * 1e3 / (PHI_TENSION_DOWEL * mat.fy_MPa)  # C.15.8.1.2(b): tracción en la interfaz
     req = max(a_min, a_exc, a_ten)
     eq = f"max(0.005·Ag = {a_min:.0f}, (Pu − φBn)/(φfy) = {a_exc:.0f}, |Pu,min|/(0.9fy) = {a_ten:.0f})"
-    clause = "C.15.8.2.1, C.15.8.1.2"
+    clause = "C.15.8.2.1, C.15.8.1.2(a)(b)"
     a_col = column_steel_mm2(col)
     if lv == Dissipation.DES:
         if a_col is not None:
@@ -75,8 +80,8 @@ def dowel_area_required_mm2(level: Dissipation | str, Pu_max: float, Pu_min: flo
     elif lv == Dissipation.DMO:
         if a_col is not None:
             req = max(req, a_col)
-            eq += f", As,columna = {a_col:.0f} (C.21.12.2.1, verificar alcance DMO)"
-        clause += ", C.21.12.2.1 (verificar texto NSR-10)"
+            eq += f", As,columna = {a_col:.0f} ([EMPRESA] criterio DES)"
+        clause += ", [EMPRESA] criterio conservador de C.21.12.2.1 (que rige solo DES, C.21.12.1.1)"
     else:  # DMI: solo C.15.8
         pass
     return req, f"As,req = {eq} = {req:.0f} mm²", clause
@@ -134,7 +139,7 @@ def anchorage_checks(level: Dissipation | str, g: FootingGeometry, col: Column, 
             return [], ["DMO: sin barra de columna ni dovelas; no se verificó C.21.12.2.1."]
         c = ldh(bar(anchor_bar), mat, side_cover_ok=True)
         return [min_check(
-            "FTG-COL-LDH", "C.21.12.2.1, C.12.5 (verificar alcance en DMO)",
+            "FTG-COL-LDH", "[EMPRESA] criterio de C.21.12.2.1 (rige solo DES, C.21.12.1.1), C.12.5",
             "DMO: barras de columna desarrolladas a tracción en la zapata (criterio conservador)",
             avail, c.value, unit="mm",
             equation=f"Disponible = {avail:.0f} mm ≥ ldh({anchor_bar}) = {c.value:.0f} mm; {c.equation}")], []
@@ -142,7 +147,7 @@ def anchorage_checks(level: Dissipation | str, g: FootingGeometry, col: Column, 
     if Pu_min < 0 and r.dowels:
         c = ldh(bar(r.dowels.bar), mat, side_cover_ok=True)
         return [min_check(
-            "FTG-DOWEL-LDH", "C.15.8.1.3 (verificar numeración), C.12.5",
+            "FTG-DOWEL-LDH", "C.15.8.1.2(b), C.12.5",
             "DMI: dovelas a tracción por levantamiento (gancho)", avail, c.value, unit="mm",
             equation=f"Pu,min = {Pu_min:.1f} kN < 0; disponible = {avail:.0f} ≥ ldh = {c.value:.0f} mm")], []
     return [], []
@@ -199,7 +204,7 @@ def uplift_checks(level: Dissipation | str, T: float, combo: str, g: FootingGeom
                 equation=f"As,sup ≥ 0.0018·b·h = {req:.0f} mm²; provisto {As:.0f} mm²",
             ))
         elif lv == Dissipation.DMO:
-            pass  # solo la flexión calculada (C.15.4.1); C.21.12.2.4 no aplica (verificar texto NSR-10)
+            pass  # solo la flexión calculada (C.15.4.1); C.21.12.2.4 rige solo DES (C.21.12.1.1)
         else:
             pass  # DMI: solo la flexión calculada (C.15.4.1)
     return out
@@ -242,23 +247,25 @@ def level_detail(level: Dissipation | str, g: FootingGeometry, col: Column, r: F
     bx, by = col.dims
     edge = min(g.col_x_m - bx / 2 + g.B_m / 2, g.B_m / 2 - g.col_x_m - bx / 2,
                g.col_y_m - by / 2 + g.L_m / 2, g.L_m / 2 - g.col_y_m - by / 2)
-    tie_force = 0.25 * Aa * Pu_max if Aa is not None else None  # (verificar texto NSR-10)
+    # C.15.13.1(a) → A.3.6.4.2 (pendiente: coeficiente 0.25·Aa·Pu en el Título A, no disponible)
+    tie_force = 0.25 * Aa * Pu_max if Aa is not None else None
     if lv == Dissipation.DES:
         anchorage = "Barras de la columna a tracción, gancho 90° al fondo hacia el centro (C.21.12.2.1-2)"
         splice = ("Sin traslapo en la base: solo en la mitad central de la columna, a tracción clase B "
-                  "(C.21.6.3.3, C.12.15)")
+                  "(C.21.6.3.2, C.12.15)")
         conf = edge < g.h_m / 2
         conf_depth = min(g.h_m * 1e3, ld) if (conf and ld) else (g.h_m * 1e3 if conf else None)
         if conf:
             warnings.append(f"DES: borde de la columna a {edge * 1e3:.0f} mm < h/2 del borde de la zapata: "
                             f"estribos de C.21.6.4.2-4 dentro de la zapata en {conf_depth:.0f} mm (C.21.12.2.3).")
-        tie = "Requeridas en dos direcciones (C.21.12.3, C.15.13)"
+        tie = "Requeridas en dos direcciones (C.21.12.3, C.15.13; fuerza por A.3.6.4.2, pendiente: Título A)"
     elif lv == Dissipation.DMO:
-        anchorage = ("Barras de la columna a tracción, gancho 90° hacia el centro (C.21.12.2.1-2, criterio "
-                     "conservador; verificar alcance en DMO)")
-        splice = "Traslapo a tracción clase B permitido sobre la zapata (C.12.17.2; verificar C.21.3)"
+        anchorage = ("Barras de la columna a tracción, gancho 90° hacia el centro ([EMPRESA] criterio "
+                     "conservador de C.21.12.2.1-2, que rige solo DES)")
+        splice = ("Sin traslapo en la base: solo en la mitad central de la columna, a tracción clase B "
+                  "(C.21.3.5.3, C.12.15)")
         conf, conf_depth = False, None
-        tie = "Requeridas (C.15.13, verificar texto NSR-10)"
+        tie = "Requeridas (C.15.13; fuerza por A.3.6.4.2, pendiente: Título A)"
     else:
         anchorage = "Dovelas a compresión, desarrollo recto ldc (C.15.8.2, C.12.3)"
         if bars_compression and sb:
@@ -268,7 +275,8 @@ def level_detail(level: Dissipation | str, g: FootingGeometry, col: Column, r: F
             splice = "Traslapo a tracción clase B (C.12.17.2): hay combinaciones con tracción o sin barra"
             lap = tension_lap
         conf, conf_depth = False, None
-        tie = "C.15.13 (verificar si aplica en zona de amenaza baja)"
+        tie = ("C.15.13 (C.15.13.3.1 contempla DMI; exigencia en zona de amenaza baja según A.3.6.4.2, "
+               "pendiente: Título A)")
         tension_lap = lap
     if T_uplift > 0 and lv != Dissipation.DES:
         warnings.append(f"{lv}: levantamiento de {T_uplift:.0f} kN: parrilla superior por flexión calculada "
@@ -290,18 +298,18 @@ def lap_required_mm(level: Dissipation | str, col: Column, r: FootingReinforceme
     b = bar(sb)
     ld = ld_simplified(b, mat)  # sin reducción por exceso de refuerzo (C.12.15.1)
     lap_t = splice_tension(ld, SpliceClass.B)
-    if lv == Dissipation.DES:
+    if lv in (Dissipation.DES, Dissipation.DMO):
+        # Misma regla, artículo propio por nivel: DES C.21.6.3.2; DMO C.21.3.5.3 ("los empalmes por traslapo
+        # se permiten únicamente en la mitad central de la longitud del elemento", diseñados a tracción).
+        art = "C.21.6.3.2" if lv == Dissipation.DES else "C.21.3.5.3"
         if col.clear_height_m is None:
-            return (math.inf, "DES: luz libre de la columna no informada; no se puede ubicar el empalme en la "
-                    "mitad central (C.21.6.3.3)", "C.21.6.3.3, C.12.15.1")
+            return (math.inf, f"{lv}: luz libre de la columna no informada; no se puede ubicar el empalme en la "
+                    f"mitad central ({art})", f"{art}, C.12.15.1")
         lu4 = col.clear_height_m * 1e3 / 4
         return (lu4 + lap_t.value,
                 f"Empalme solo en la mitad central: Lu/4 + ls(B) = {lu4:.0f} + 1.3·{ld.value:.0f} = "
                 f"{lu4 + lap_t.value:.0f} mm; {ld.equation}",
-                "C.21.6.3.3, C.12.15.1 (verificar texto NSR-10)")
-    if lv == Dissipation.DMO:
-        return (lap_t.value, f"Traslapo a tracción clase B sobre la zapata: 1.3·ld = {lap_t.value:.0f} mm; {ld.equation}",
-                "C.12.17.2, C.12.15.1 (verificar C.21.3)")
+                f"{art}, C.12.15.1")
     # DMI: según la demanda
     if bars_compression:
         c = splice_compression(b, mat)
@@ -351,7 +359,7 @@ def confinement_required(level: Dissipation | str, g: FootingGeometry, col: Colu
         ld = ld_simplified(bar(sb), mat).value if sb else math.inf
         return True, min(g.h_m * 1e3, ld)
     if lv == Dissipation.DMO:
-        return False, None  # C.21.12.2.3 no se extiende a DMO (verificar texto NSR-10)
+        return False, None  # C.21.12.2.3 rige solo DES (C.21.12.1.1)
     return False, None  # DMI: no exigido
 
 

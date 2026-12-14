@@ -6,8 +6,9 @@
 >
 > Convenciones de este documento:
 > - **[ARCO]** = lo que hace el código ARCO hoy (con `archivo:línea`).
-> - **[NSR-10]** = lo que exige la norma. Donde la cita la escribí de memoria y no
->   pude contrastarla con el texto, va marcada *(verificar texto NSR-10)*.
+> - **[NSR-10]** = lo que exige la norma. Las citas de columnas DES/DMO/DMI se contrastaron
+>   con el texto oficial del Título C (2026-12-14); lo que queda abierto va marcado
+>   *(pendiente: motivo)*.
 > - **[EMPRESA]** = criterio de empresa, no normativo.
 > - **⚠ BUG / ⚠ DIFIERE** = posible error o divergencia ARCO↔norma o CivilCode↔norma. **No se corrigió nada**; se documenta.
 > - Rutas ARCO relativas a `ARCO_Programa/DiagramaInteracción/` salvo que se indique `ARCO.Tests/`.
@@ -48,7 +49,8 @@
   desde el flujo de cálculo. DMI no tiene rama propia.
 - Flexo-compresión, cortante y ALR no dependen de la disipación en ARCO.
 - El módulo 15 (relación viga-columna) sí distingue: 1.2 (DES) / 1.0 (DMO, informativo)
-  (`RelacionVigaColumnaService.vb:12-13, 306`).
+  (`RelacionVigaColumnaService.vb:12-13, 306`). ⚠ **DIFIERE**: NSR-10 C.21.3.6.2 exige 1.2
+  también en DMO (ec. C.21-4).
 
 ### 1.3 Qué NO cubre ARCO (y debe decidirse para CivilCode)
 
@@ -56,9 +58,9 @@
 2. Límite Vs ≤ 0.66·√f'c·bw·d (C.11.4.7.9).
 3. Esbeltez / magnificación de momentos (C.10.10).
 4. Cuantías ρ (C.10.9.1, C.21.6.3.1) y nº mínimo de barras (C.10.9.2).
-5. Dimensiones mínimas sísmicas (C.21.6.1.1-2 DES, C.21.3.5.1 DMO) *(verificar texto NSR-10)*.
+5. Dimensiones mínimas sísmicas (C.21.6.1.1-2 DES, C.21.3.5.1 DMO).
 6. Separación máxima fuera de L₀ (zona no confinada).
-7. Traslapos (C.21.6.3.3, C.12.16/C.12.17) y despiece.
+7. Traslapos (C.21.6.3.2 DES, C.21.3.5.3 DMO, C.12.16/C.12.17) y despiece.
 8. Superficie biaxial verdadera (rotación del eje neutro con iteración del ángulo del momento).
 
 ---
@@ -283,7 +285,8 @@ C/D = (Vc + Vs)/Vu
     el asociado a Mpr de las vigas que llegan al nudo.
   - DES (C.21.6.5.2): Vc = 0 en L₀ si (a) cortante sísmico ≥ ½ del máximo requerido y (b) Pu < Ag·fc/20.
   - DMO (C.21.3.3): φVn ≥ menor de (a) cortante asociado a Mn en los extremos con el Pu más
-    desfavorable y (b) cortante máximo de combinaciones con E amplificado *(verificar texto NSR-10: factor Ω₀ vs 2.0)*.
+    desfavorable y (b) cortante máximo de las combinaciones de diseño con E tomado como el **doble**
+    del prescrito por el Título A (factor 2.0, no Ω₀; p. ej. U = 1.2D + 2.0E + 1.0L — C.21.3.3(b)).
 
 **Circular** (`FuncionCortanteCircular`, `:546-571`): d = 0.8·D, Ae = D·d,
 `Vc0 = 0.17·0.75·√fc·Ag·1000` (con **Ag**), `Vc1` con Ae, **Vc = min(Vc1, Vc0)** → el axial
@@ -295,10 +298,10 @@ Vu = max(V2, V3) (no vectorial).
 Llamadas (`:1210-1217`): dirección L con `(B, H)`, dirección C con `(H, B)`; siempre **"DMO"**.
 Con (b, h) = argumentos (m), bc = b − 0.08, hc = h − 0.08, Ag = b·h, Ach = bc·hc:
 
-| | DMO (ARCO = NSR-10 C.21.3.5.6-7 *(verificar coeficientes)*) | DES (ARCO) | DES (NSR-10 C.21.6.4) |
+| | DMO (ARCO = NSR-10 C.21.3.5.6-7 ✓) | DES (ARCO) | DES (NSR-10 C.21.6.4) |
 |---|---|---|---|
-| Ash₁ | 0.20·s·bc·fc·(Ag/Ach − 1)/fyt | 0.30·s·bc·fc·(Ag/Ach − 1)/fyt | 0.3·s·bc·fc/fyt·(Ag/Ach − 1) (C.21-4) ✓ |
-| Ash₂ | 0.06·s·bc·fc/fyt | 0.09·s·bc·fc/fyt | 0.09·s·bc·fc/fyt (C.21-5) ✓ |
+| Ash₁ | 0.20·s·bc·fc·(Ag/Ach − 1)/fyt (C.21-2) ✓ | 0.30·s·bc·fc·(Ag/Ach − 1)/fyt | 0.3·s·bc·fc/fyt·(Ag/Ach − 1) (C.21-7) ✓ |
+| Ash₂ | 0.06·s·bc·fc/fyt (C.21-3) ✓ | 0.09·s·bc·fc/fyt | 0.09·s·bc·fc/fyt (C.21-8) ✓ |
 | s₀ | min(8·db,long,min, 16·db,estribo, min(b,h)/3, 0.15 m) ✓ | min(min(b,h)/4, 6·db, 0.15 m) | min(b_min/4, 6·db, so = 100 + (350 − hx)/3 ∈ [100, 150] mm) ⚠ |
 | L₀ | max(ln/6, max(b,h), 0.50 m), **ln = 2.3 m fijo** ⚠ | max(ln/6, 0.45), **sin h** ⚠ | max(h, ln/6, 450 mm) (C.21.6.4.1) |
 
@@ -315,8 +318,10 @@ F_Ash    = Ash_Col / Ash             (C/D, `:1216-1217`)
 - Nota en reporte: si `R_Ash_Min < 1` y fc,max ≤ 35 MPa sugiere la alternativa C.21.3.5.9 (`Form_02_01_ResultadosColumnas.vb:342-346`).
 
 **Circular** (`FuncionConfinamientoCircular`, `:577-611`): Dc = D − 0.08,
-`ρs,a = 0.45·(Ag/Ach − 1)·fc/fy` (solo espiral, C.10-5), `ρs,b = 0.12·fc/fy` (DES, C.21-3) o
-`0.08·fc/fy` (DMO *(verificar texto NSR-10)*), `Asp,req = ρs·Dc·s/4·10⁶` mm².
+`ρs,a = 0.45·(Ag/Ach − 1)·fc/fy` (solo espiral, C.10-5), `ρs,b = 0.12·fc/fy` (DES, C.21-6) o
+`0.08·fc/fy` (DMO, C.21-1), `Asp,req = ρs·Dc·s/4·10⁶` mm².
+⚠ **DIFIERE**: en NSR-10 la ec. C.10-5 se exige también a los aros circulares (no solo a la espiral)
+tanto en DES (C.21.6.4.4(a)) como en DMO (C.21.3.5.5).
 s₀ = min(D/4, 6db, 0.15) (DMO) / 0.10 (DES); L₀ como el rectangular.
 ⚠ **A5**: el Asp provisto se toma como `Ash_Col_Largo + Ash_Col_Corto` (= (ramas_L + ramas_C)·Ab)
 (`:1206-1207`) — para una espiral el área es **una** barra; sobrestima por 2–4×.
@@ -388,10 +393,10 @@ ALR = |P| / (fc · Ag · 1000)
 | `col.rho.min`, `col.rho.max` | C.10.9.1, C.21.6.3.1 (DES 4 %) | ρ | 1 %, 8 % / 4 % | ratio | — | ✗ (la doc dice que sí) |
 | `col.bars.min` | C.10.9.2 | N | 4 (rect.), 6 (circ.) | ratio | ≥ 1 | ✗ |
 | `col.alr` | **[EMPRESA]** | |Pu|/(fc·Ag) | — | ratio | 0.30 (planta) / 0.35 (reporte) | ✓ |
-| `col.dims` | C.21.6.1.1-2 / C.21.3.5.1 *(verificar)* | b_min, b/h | 300 mm, 0.4 (DES) | ratio | — | ✗ |
+| `col.dims` | C.21.6.1.1-2 / C.21.3.5.1 | b_min, b/h | 300 mm, 0.4 (DES) | ratio | — | ✗ |
 | `col.slenderness` | C.10.10 | klu/r | 22 / 34 − 12·M1/M2 | ratio | — | ✗ |
 | `col.scwb` | C.21.6.2.2 | ΣMnb | ΣMnc | ΣMnc/ΣMnb | 1.2 (DES) | ✓ módulo 15 |
-| `col.splice` | C.21.6.3.3, C.12.16, C.12.17 | — | — | — | — | ✗ |
+| `col.splice` | C.21.6.3.2, C.12.16, C.12.17 | — | — | — | — | ✗ |
 
 ---
 
@@ -427,7 +432,7 @@ si N impar: barras extra en (0, Hci)              ⚠ (asimétrico; dos barras p
 
 - ARCO: **no** calcula traslapos ni despiece de columnas.
 - [NSR-10] DES: empalmes por traslapo solo en la **mitad central** de la luz y diseñados como
-  **empalmes de tracción** (C.21.6.3.3); traslapo a tracción clase B = 1.3·ld (C.12.15).
+  **empalmes de tracción** (C.21.6.3.2); traslapo a tracción clase B = 1.3·ld (C.12.15).
   Compresión: ls = 0.071·fy·db (fy ≤ 420) ≥ 300 mm (C.12.16.1); requisitos especiales de columnas en C.12.17.
   En toda la longitud del traslapo, refuerzo transversal según C.21.6.4.2-3.
 
@@ -596,8 +601,8 @@ Hay **tres implementaciones paralelas** de columnas en CivilCode; solo la del wo
   Además `d_x = h − cover − 1.2` cm y `d_y = b − cover − 1.2` usan Mux con b·d_x sin justificar qué eje es "x".
 - **C2** Demanda no concurrente: `pu_worst`, `mux_worst`, `muy_worst` son máximos independientes sobre combos, estaciones y **pisos** (`design_columns.py:440-452`).
 - **C3** Una sola sección/armado por stack: toma la primera geometría válida (base) y la usa para todo el alzado (`design_columns.py:384-397, 455-470`). Ignora cambios de sección.
-- **C4** `column_rebar_layout.py:69-71`: traslapo = 1.3·ld_**compresión** mezcla la clase B (tracción) con ld de compresión; NSR-10 C.21.6.3.3 (DES) exige empalmes **de tracción** y en la **mitad** central (el docstring dice "tercio central", `:14`).
-- **C5** `column_rebar_layout.py:88-96`: DMO s₀ = min(8db, b/4, 150) — NSR-10 C.21.3.5.6 es min(8db, 16dbe, ⅓·b_min, 150); DES fija 100 mm (conservador vs so(hx)); usa `b_cm/4` y no min(b,h)/4; s fuera de L₀ = min(16db, 48dbe, b, h, 150) para todas las disipaciones (DES: 6db y 150). Gancho 90° en DMO (`:367, 381, 392`) — los estribos de confinamiento sísmico requieren gancho de 135° *(verificar C.21.1 definiciones)*. `max(50, floor(s/25)·25)` puede dejar s > s₀ si s₀ < 50.
+- **C4** `column_rebar_layout.py:69-71`: traslapo = 1.3·ld_**compresión** mezcla la clase B (tracción) con ld de compresión; NSR-10 C.21.6.3.2 (DES) exige empalmes **de tracción** y en la **mitad** central (el docstring dice "tercio central", `:14`).
+- **C5** `column_rebar_layout.py:88-96`: DMO s₀ = min(8db, b/4, 150) — NSR-10 C.21.3.5.6 es min(8db, 16dbe, ⅓·b_min, 150); DES fija 100 mm (conservador vs so(hx)); usa `b_cm/4` y no min(b,h)/4; s fuera de L₀ = min(16db, 48dbe, b, h, 150) para todas las disipaciones (DES: 6db y 150). Gancho 90° en DMO (`:367, 381, 392`) — los estribos cerrados de confinamiento requieren gancho sísmico de 135° (definición en C.2; C.21.3.5.8 los exige en DMO). `max(50, floor(s/25)·25)` puede dejar s > s₀ si s₀ < 50.
 - **C6** `column_designer.design_column_stirrups` (`column_designer.py:198-244`): cita artículos **ACI 318-19 (C.18.x)** que no existen en NSR-10 (que usa C.21); DMO con 24·dbt, b/2 y 300 mm (ACI IMF), L₀ DMO 450 mm (NSR-10 DMO: 500 mm); `round(s/10)·10` puede **exceder** s_max (8·15.9 = 127.2 → 130) (`:230-231`); DMI con L₀ = 1.5·h inventado.
 - **C7** `column_designer.column_checks` (`column_designer.py:313-318`): `shear_ok = Vu ≤ 2·φVc` (criterio inventado, sin Vs); d = max(b,h) − cover con bw = min(b,h) para ambos ejes.
 - **C8** `column_check.pm_capacity` (`column_check.py:49-129`) + `check_pm` (`:134-181`): curva lineal de 4 puntos con φ = 0.65 en el balanceado y 0.90 en P = 0 (salto de φ); `cover_m` documentado "al centroide del acero" pero los llamadores pasan 0.040 (recubrimiento libre) → d sobrestimado; `pm_curve_points` usa φPn,max con **Ag** en vez de Ag − Ast (`column_designer.py:80`).
@@ -671,7 +676,7 @@ engine/design/column/
 - **Demandas**: mantener `station` (Top/Bottom) y evaluar cada extremo con **sus** fuerzas y **su** refuerzo (corrige A8). Las tres listas de combos de ARCO → `Demand.tags`.
 - **Ejes**: no asumir B ≤ H ↔ M3. Usar `depth_axis` desde ETABS (t3 = Depth ∥ eje 2 resiste M3/V2) (corrige A7). Para paridad, un flag `arco_axis_convention`.
 - **C/D**: `cd = capacidad/demanda`; para biaxial `cd = 1/(Σ Mu/φMn)`; para axial fuera de diagrama `cd = φPn,max/Pu` (corrige A1). `governing` = mínimo C/D.
-- **Criterios de empresa** como `DesignOptions.company`: `flexure_envelope_with_etabs_As` (E4, default **off** salvo que el ingeniero lo pida), `alr_limit` (default 0.30), `bar_center_offset_m` (0.05), `uniform_bar_area` (E7, default off), `l0_provided_rule`.
+- **Criterios de empresa** como `DesignOptions.company`: `flexure_envelope_with_etabs_As` (E4, default **off** salvo que el ingeniero lo pida), `alr_limit` (default 0.30), `bar_center_offset_m` (0.05), `uniform_bar_area` (E7, default off), `l0_provided_rule`, `long_bar_preference` (`thin` por defecto, decisión del ingeniero 2026-12-14: entre los armados con Ast ≤ Ast_min·(1 + `long_bar_as_tolerance`, 0.05) se elige el de menor calibre que cumpla P-M, columna fuerte–viga débil y traslapo; `min_as` = solo el mínimo Ast).
 - **Version**: persistir `module_version` y el flag `arco_compat` usado, para poder comparar con fixtures de ARCO.
 - **Tests**: `tests/design/column/test_layout.py` (R1-a), `test_pm_curve.py` (R1-b/c, R5, R6), `test_biaxial.py` (R1-d, R1-e con valor normativo), `test_shear.py` (R2 normativo + paridad), `test_confinement.py` (R3), `test_alr.py` (R4).
 
@@ -687,7 +692,7 @@ engine/design/column/
 6. **Estaciones**: ¿aceptan cambiar la envolvente por componente (E5) por evaluación por estación (Top con fuerzas de Top)? Cambia resultados.
 7. **Disipación**: ARCO fija DMO. En proyectos DES ¿se ha estado revisando a mano Ash 0.3/0.09, L₀ con h y s₀(hx)?
 8. **ln**: ¿de dónde tomar la luz libre (altura de piso − altura de viga más alta que llega)? ARCO usa 2.3 m fijo.
-9. **Cortante por capacidad**: ¿se implementa Ve con Mpr (DES) y Mn (DMO) desde la fase 1? ¿Qué Ω₀/factor en DMO C.21.3.3(b)?
+9. **Cortante por capacidad**: ¿se implementa Ve con Mpr (DES) y Mn (DMO) desde la fase 1? (Resuelto el factor de DMO C.21.3.3(b): E se toma como 2.0·E, no Ω₀.)
 10. **Áreas de barra**: ¿catálogo oficial = áreas nominales NTC 2289 (71, 129, 199, 284, 387, 510, 645, 819, 1006 mm²) o las de CLAUDE.md ARCO (284.3, 509.7, 817.4…)? ¿Se habilitan #9 y #11?
 11. **Barras mixtas**: ¿se acepta dejar de promediar As/N (E7) y ubicar cada calibre (esquinas grandes)?
 12. **fy/fyt**: ¿hay proyectos con fyt ≠ 420 (p. ej. estribos 280, malla 490)?
@@ -760,36 +765,43 @@ superficie 3D descrita como rotación de eje neutro · 3D usa 1.0 en vez de UMBR
 > `engine/design/column/levels.py` (`RULES`); ningún otro archivo del módulo ramifica por nivel.
 > Tests: `tests/design/column/test_column_levels.py` (una prueba por fila y nivel con cálculo a mano,
 > más `design()` + `check()` extremo a extremo en los tres niveles).
-> Lo marcado *(verificar texto NSR-10)* se implementó así pero no se pudo contrastar con el texto.
+> Artículos y ecuaciones contrastados con el texto oficial NSR-10, Título C (2026-12-14).
+> Numeración de ecuaciones NSR-10 (no la de ACI 318): C.21-1 a C.21-3 (DMO), C.21-4 (columna
+> fuerte – viga débil, DES y DMO), C.21-5 a C.21-8 (DES).
 
 | Requisito | DES | DMO | DMI |
 |---|---|---|---|
-| Dimensión mínima / relación de lados (`col.dims.*`) | b_min ≥ 300 mm; b_min/b_max ≥ 0.4 — C.21.6.1.1, C.21.6.1.2 | b_min ≥ 250 mm — C.21.3.5.1 *(verificar texto NSR-10)* | sin requisito |
-| Cuantía ρ (`col.rho.*`) | 0.01 ≤ ρ ≤ 0.04 — C.21.6.3.1 | 0.01 ≤ ρ ≤ 0.04 — C.10.9.1 | 0.01 ≤ ρ ≤ 0.04 — C.10.9.1 |
+| Dimensión mínima / relación de lados (`col.dims.*`) | b_min ≥ 300 mm; b_min/b_max ≥ 0.4 — C.21.6.1.1, C.21.6.1.2 (T, C, I: 250 mm y A ≥ 0.09 m², no modelado) | b_min ≥ 250 mm — C.21.3.5.1 (T, C, I: 200 mm y A ≥ 0.0625 m², no modelado); sin relación de lados | sin requisito |
+| Cuantía ρ (`col.rho.*`) | 0.01 ≤ ρ ≤ 0.04 — C.21.6.3.1 | 0.01 ≤ ρ ≤ 0.04 — C.21.3.5.2 | 0.01 ≤ ρ ≤ 0.04 — C.10.9.1 |
 | Nº mínimo de barras, separación libre | 4 (estribos) / 6 (espiral) C.10.9.2; libre ≥ max(1.5db, 40, 4/3·agr.) C.7.6.3 | igual | igual |
 | P-M biaxial y φPn,max (`col.pm.*`) | C.10.2, C.10.3.6 (0.80/0.85·P₀), φ C.9.3.2.2 | igual | igual |
 | Esbeltez (`col.slenderness.*`) | C.10.10 | C.10.10 | C.10.10 |
 | Cortante del análisis (`col.shear.{2,3}`) | Vc con axial C.11.2.1.2 / C.11.2.2.3; Vs C.11.4.7.2; Vs ≤ 0.66√f'c·bw·d C.11.4.7.9; s ≤ d/2 ó d/4 C.11.4.5 | igual | igual |
-| Cortante de diseño sísmico (`col.shear.capacity_*`) | Ve = (Mpr,sup + Mpr,inf)/ln, Mpr con 1.25fy y φ = 1 en el rango de Pu, limitado por Mpr de vigas, Ve ≥ Vu — C.21.6.5.1 | φVn ≥ menor de (a) (Mn,sup + Mn,inf)/ln y (b) cortante con E amplificado — C.21.3.3 (factor de amplificación de (b) *verificar texto NSR-10*: Ω₀ vs 2.0; lo entrega el usuario) | no aplica (solo C.11) |
+| Cortante de diseño sísmico (`col.shear.capacity_*`) | Ve = (Mpr,sup + Mpr,inf)/ln, Mpr con 1.25fy y φ = 1 en el rango de Pu, limitado por Mpr de vigas, Ve ≥ Vu — C.21.6.5.1 | φVn ≥ menor de (a) (Mn,sup + Mn,inf)/ln y (b) cortante máximo de las combinaciones con 2.0·E — C.21.3.3 ((b) lo entrega el usuario) | no aplica (solo C.11) |
 | Vc en lo | Vc = 0 si Ve sísmico ≥ ½Ve y Pu < Ag·f'c/20 — C.21.6.5.2 | Vc normal (C.11.2) | Vc normal (C.11.2) |
-| φ = 0.60 si Vn < V@Mn | sí — C.9.3.4(a) | opcional `company["phi_shear_060_dmo"]` *(verificar texto NSR-10: alcance de C.9.3.4 en DMO)* | no (φ = 0.75, C.9.3.2.3) |
-| Longitud lo (`col.conf.lo`) | max(h, ln/6, 450 mm) — C.21.6.4.1 | max(h, ln/6, 500 mm) — C.21.3.5.6 *(verificar texto NSR-10)* | no hay lo |
-| Separación en lo, so (`col.conf.s_lo`) | min(b_min/4, 6db, 100 + (350 − hx)/3 ∈ [100, 150]) — C.21.6.4.3 | min(8db, 16dbe, b_min/3, 150 mm) — C.21.3.5.6 *(verificar texto NSR-10)* | min(16db, 48dbe, b_min) — C.7.10.5.2 (separación única) |
-| Separación fuera de lo (`col.conf.s_mid`) | min(6db, 150 mm) — C.21.6.4.5 | C.7.10.5.2 (+ C.11.4.5.1) *(verificar texto NSR-10: C.21.3.5.8)* | C.7.10.5.2 (+ C.11.4.5.1) |
-| Ash rectangular (`col.conf.ash_*`) | max(0.3·s·bc·f'c/fyt·(Ag/Ach − 1), 0.09·s·bc·f'c/fyt) — C.21-4, C.21-5 | coeficientes 0.20 / 0.06 — C.21.3.5.7 *(verificar texto NSR-10)* | no aplica (C.7.10.5) |
-| ρs espiral / aro circular (`col.conf.spiral`) | max(0.45(Ag/Ach − 1)f'c/fyt, 0.12f'c/fyt), espiral y aro — C.10-5, C.21-3 | espiral: max(C.10-5, 0.08f'c/fyt); aro: 0.08f'c/fyt — C.10.9.3, C.21.3.5.7 *(verificar texto NSR-10)* | espiral: C.10-5 (C.10.9.3); aro: no aplica |
+| φ = 0.60 si Vn < V@Mn | sí — C.9.3.4(a) | sí — C.9.3.4(a) (rige estructuras DMO y DES) | no (φ = 0.75, C.9.3.2.3) |
+| Longitud lo (`col.conf.lo`) | max(h, ln/6, 450 mm) — C.21.6.4.1 | max(h, ln/6, 500 mm) — C.21.3.5.6(e)-(g) | no hay lo |
+| Separación en lo, so (`col.conf.s_lo`) | min(b_min/4, 6db, 100 + (350 − hx)/3 ∈ [100, 150]) — C.21.6.4.3 | min(8db, 16dbe, b_min/3, 150 mm) — C.21.3.5.6(a)-(d) | min(16db, 48dbe, b_min) — C.7.10.5.2 (separación única) |
+| Separación fuera de lo (`col.conf.s_mid`) | min(6db, 150 mm) — C.21.6.4.5 | s ≤ 2·s(lo), misma disposición — C.21.3.5.11; y C.7.10.5.2 (+ C.11.4.5.1) | C.7.10.5.2 (+ C.11.4.5.1) |
+| Ash rectangular (`col.conf.ash_*`) | max(0.3·s·bc·f'c/fyt·(Ag/Ach − 1), 0.09·s·bc·f'c/fyt) — C.21.6.4.4(b), C.21-7, C.21-8 | max(0.20·s·bc·f'c/fyt·(Ag/Ach − 1), 0.06·s·bc·f'c/fyt) — C.21.3.5.7, C.21-2, C.21-3 (alternativa prescriptiva C.21.3.5.9 no implementada) | no aplica (C.7.10.5) |
+| ρs espiral / aro circular (`col.conf.spiral`) | max(0.45(Ag/Ach − 1)f'c/fyt, 0.12f'c/fyt), espiral y aro — C.21.6.4.4(a), C.10-5, C.21-6 | max(0.45(Ag/Ach − 1)f'c/fyt, 0.08f'c/fyt), espiral y aro — C.21.3.5.5, C.21-1, C.10-5 | espiral: C.10-5 (C.10.9.3); aro: no aplica |
 | Paso de espiral | libre 25–75 mm — C.7.10.4.3 | igual | igual |
-| hx (`col.conf.hx`) y soporte lateral (`col.ties.support_*`) | hx ≤ 350 mm — C.21.6.4.2; esquinas y alternas, ≤ 150 mm libres — C.7.10.5.3 | solo C.7.10.5.3 | solo C.7.10.5.3 |
+| hx (`col.conf.hx`) y soporte lateral (`col.ties.support_*`) | hx ≤ 350 mm — C.21.6.4.2; esquinas y alternas, ≤ 150 mm libres — C.7.10.5.3 | hx ≤ 350 mm — C.21.3.5.8; y C.7.10.5.3 | solo C.7.10.5.3 |
 | Calibre del estribo (`col.ties.size`) | #3 (long. ≤ #10), #4 (#11, #14) — C.7.10.5.1 | igual | igual |
-| Gancho (`col.ties.hook`) | sísmico 135°, 6db ≥ 75 mm — C.21.1, C.21.6.4.2 | sísmico 135° — C.21.1, C.21.3.5 *(verificar texto NSR-10)* | estándar de estribo 90°/135° — C.7.1.3 |
-| Traslapo: ubicación / clase (`col.splice.fit`) | mitad central de ln, tracción clase B, con s ≤ so en todo el traslapo — C.21.6.3.3, C.12.15.1 | tracción clase B (simplificación conservadora de C.12.17.2) fuera de lo — **criterio CivilCode**, C.21.3 no lo exige *(verificar texto NSR-10)* | clase B, sin restricción de zona — C.12.15.1, C.12.17 |
-| Columna fuerte – viga débil (`col.scwb.*`) | ΣMnc ≥ 1.2·ΣMnb, Mnc mínimo en el rango de Pu — C.21.6.2.2 | no exigido *(verificar texto NSR-10)* | no aplica |
+| Gancho (`col.ties.hook`) | sísmico 135°, 6db ≥ 75 mm — C.2 (estribo cerrado de confinamiento, gancho sísmico), C.21.6.4.2 | sísmico 135°, 6db ≥ 75 mm — C.2, C.21.3.5.8 (estribos cerrados de confinamiento) | estándar de estribo 90°/135° — C.7.1.3 |
+| Traslapo: ubicación / clase (`col.splice.fit`) | mitad central de ln, tracción clase B, con s ≤ so en todo el traslapo — C.21.6.3.2, C.12.15.1 | mitad central de ln, empalme de tracción clase B — C.21.3.5.3, C.12.15.1 (sin exigencia de so en el traslapo) | clase B, sin restricción de zona — C.12.15.1, C.12.17 |
+| Columna fuerte – viga débil (`col.scwb.*`) | ΣMnc ≥ 1.2·ΣMnb, Mnc mínimo en el rango de Pu — C.21.6.2.2 (C.21-4); alternativa C.21.6.2.3 | igual — C.21.3.6.2 (C.21-4); alternativa C.21.3.6.3 (columna ignorada en rigidez/resistencia, confinada hasta la cimentación, ≤ 10 % de las columnas del piso) — se informa en la nota del chequeo | no aplica |
 | ALR (`col.alr`) | **[EMPRESA]** límite `alr_limit_DES` → `alr_limit` → 0.30 | **[EMPRESA]** `alr_limit_DMO` → `alr_limit` → 0.30 | **[EMPRESA]** `alr_limit_DMI` → `alr_limit` → 0.30 |
 
 Notas de implementación:
 - El diseño (`design()`) también sigue la matriz: el paso máximo entre barras se limita a hx solo
   donde hay hx (DES); el gancho propuesto es el mínimo exigido por el nivel; en DMI la separación es
   única (no hay zona lo); columna fuerte – viga débil es criterio de aceptación del armado
-  longitudinal en DES.
-- En DES, si no se entregan ΣMnb de las vigas, C.21.6.2.2 no se verifica y se emite advertencia.
-- En DMO, si no se entrega el cortante con E amplificado, Ve = opción (a) y se emite advertencia.
+  longitudinal en DES y DMO.
+- En DES y DMO, si no se entregan ΣMnb de las vigas, C.21.6.2.2 / C.21.3.6.2 no se verifica y se emite advertencia.
+- En DMO la separación fuera de lo del diseño se limita a 2·s(lo) (C.21.3.5.11).
+- En DMO, si no se entrega el cortante de las combinaciones con 2.0·E, Ve = opción (a) y se emite advertencia.
+- *(pendiente: alcance de C.21.3.2)* — NSR-10 aplica C.21.3.5 a elementos de pórtico DMO con
+  Pu > Ag·f'c/10 y C.21.3.4 (detallado de viga) si Pu ≤ Ag·f'c/10; el módulo aplica siempre C.21.3.5.
+- *(pendiente: C.21.2.3 en DMI)* — columnas DMI con ln ≤ 5·c1 deben diseñarse a cortante según
+  C.21.3.3; el módulo no lo aplica (DMI usa solo el cortante del análisis).

@@ -17,6 +17,7 @@ from engine.design.common import Materials, bar
 
 M28 = Materials(fc_MPa=28.0)
 DES = DesignOptions(dissipation=Dissipation.DES)
+DES_MIN_AS = DesignOptions(dissipation=Dissipation.DES, company={"long_bar_preference": "min_as"})
 
 
 def _inp(**kw):
@@ -64,7 +65,7 @@ def test_des_gobierna_pm_y_es_minimo():
     inp = _inp()
     ds = _demands(2.2)
     module = get("column")
-    res = module.design(inp, ds, DES)
+    res = module.design(inp, ds, DES_MIN_AS)
     assert res.status == "ok", [c.id for c in res.checks if not c.passes]
     lb = res.reinforcement.longitudinal
     assert next(c for c in res.checks if c.id == "col.pm.biaxial").passes
@@ -99,7 +100,9 @@ def test_dmo_disena_y_advierte_sin_e_amplificado():
     assert all(c.passes for c in res.checks), [c.id for c in res.checks if not c.passes]
     assert res.status == "warn"
     assert any("C.21.3.3(b)" in w for w in res.warnings)
-    assert not any(c.id == "col.conf.hx" for c in res.checks)
+    assert any(c.id == "col.conf.hx" for c in res.checks)  # C.21.3.5.8: hx ≤ 350 mm también en DMO
+    t = res.reinforcement.transverse
+    assert t.s_mid_mm <= 2 * t.s_lo_mm  # C.21.3.5.11
 
 
 def test_design_respeta_calibres_permitidos():
@@ -116,3 +119,35 @@ def test_determinismo(dis):
     a = get("column").design(inp, ds, DesignOptions(dissipation=dis))
     b = get("column").design(inp, ds, DesignOptions(dissipation=dis))
     assert a == b
+
+
+def _pref(res):
+    return [t for t in res.trace if t.title == "Preferencia de armado"]
+
+
+@pytest.mark.parametrize("dis", [Dissipation.DES, Dissipation.DMO, Dissipation.DMI])
+def test_preferencia_barras_delgadas_por_nivel(dis):
+    """[EMPRESA] long_bar_preference = thin (defecto): momentos ×2.2. El mínimo Ast que cumple es
+    16#7 (5×5) = 6 192 mm². Con tolerancia 15 % (≤ 7 121 mm²) el primer calibre menor que cumple
+    es 24#6 (5×9) = 6 816 mm² (+10.1 %): 22#6 (6 248) no cumple P-M. Con min_as se queda 16#7.
+    La regla de preferencia es independiente del nivel de disipación."""
+    kw = {"scwb_sum_mnb_m3_kNm": 200.0, "scwb_sum_mnb_m2_kNm": 150.0} if dis != Dissipation.DMI else {}
+    inp = ColumnInput(ColumnGeometry.rect(400, 600, 2600), M28, **kw)
+    thin = get("column").design(inp, _demands(2.2), DesignOptions(
+        dissipation=dis, company={"long_bar_as_tolerance": 0.15}))
+    mins = get("column").design(inp, _demands(2.2), DesignOptions(
+        dissipation=dis, company={"long_bar_preference": "min_as"}))
+    lt, lm = thin.reinforcement.longitudinal, mins.reinforcement.longitudinal
+    assert lm.bar == "#7" and lm.area_mm2(inp.geometry.shape) == pytest.approx(6192, abs=1)
+    assert lt.bar == "#6" and lt.area_mm2(inp.geometry.shape) == pytest.approx(6816, abs=1)
+    assert lt.area_mm2(inp.geometry.shape) <= 1.15 * 6192
+    assert next(c for c in thin.checks if c.id == "col.pm.biaxial").passes
+    assert len(_pref(thin)) == 1 and not _pref(mins)
+
+
+def test_preferencia_tolerancia_por_defecto_no_cambia_si_el_delgado_no_cumple():
+    """Tolerancia 5 % por defecto: el único #6 en rango (22#6 = 6 248 mm², +0.9 %) no cumple P-M
+    ⇒ se conserva el mínimo 16#7 y no se registra preferencia."""
+    res = get("column").design(_inp(), _demands(2.2), DES)
+    assert res.reinforcement.longitudinal.bar == "#7"
+    assert not _pref(res)

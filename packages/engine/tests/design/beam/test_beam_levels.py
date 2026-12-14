@@ -77,9 +77,9 @@ def assert_row(level, checks, cid, expected, clause=None):
 
 
 @pytest.mark.parametrize(("level", "bw", "pu"), [
-    # bw = 200: DES C.21.5.1.3 bw ≥ max(0.3·500, 250) = 250 ⇒ 200/250 = 0.8. DMO/DMI: sin límite.
-    # Pu ≤ Ag·f'c/10 = 0.1·200·500·28 = 280 kN (DES C.21.5.1.1, DMO C.21.3.2); Pu = 0 ⇒ ratio 0.
-    (DES, 0.8, 0.0), (DMO, None, 0.0), (DMI, None, None),
+    # bw = 200: DES C.21.5.1.3 bw ≥ min(0.3·500, 250) = 150 ⇒ 200/150 = 1.333; DMO C.21.3.4.1 bw ≥ 200 ⇒ 1.0;
+    # DMI: sin límite. Pu ≤ Ag·f'c/10 = 0.1·200·500·28 = 280 kN (DES C.21.5.1.1, DMO C.21.3.2); Pu = 0 ⇒ ratio 0.
+    (DES, 200 / 150, 0.0), (DMO, 1.0, 0.0), (DMI, None, None),
 ])
 def test_row_geometry(level, bw, pu):
     c = run(level, inp=beam(b=0.20))
@@ -92,6 +92,13 @@ def test_row_geometry(level, bw, pu):
 # --------------------------------------------------------------------------- cuantías
 
 
+@pytest.mark.parametrize(("level", "bw", "ok"), [(DMO, 0.19, False), (DMO, 0.20, True)])
+def test_row_dmo_bw_200(level, bw, ok):
+    # C.21.3.4.1 (DMO): bw ≥ 200 mm ⇒ bw = 190: 190/200 = 0.95 (no cumple, requisito de mínimo sin tolerancia)
+    c = run(level, inp=beam(b=bw))["BEAM-GEOM-BW"]
+    assert c.value == pytest.approx(bw * 1000 / 200) and (c.value >= 1.0) == ok
+
+
 @pytest.mark.parametrize("level", LEVELS)
 def test_row_rho_min_and_eps_t_same_all_levels(level):
     c = run(level)
@@ -102,9 +109,26 @@ def test_row_rho_min_and_eps_t_same_all_levels(level):
     assert_row(level, c, "BEAM-EPS-T-TOP-I", 0.01584 / 0.004)
 
 
+@pytest.mark.parametrize("level", LEVELS)
+def test_row_rho_min_low_demand(level):
+    # Sin sismo (Me = 0, wg = 20): en la zona superior C el momento negativo es casi nulo (Mu⁻ ≈ 0.7 kN·m
+    # por interpolación en x = 1.2 m). As,min = max(0.25√28, 1.4)/420·300·440.95 = 0.0033333·300·440.95 = 440.95 mm².
+    # DES (C.21.5.2.1 "excepto C.10.5.3") y DMI (C.10.5.3): As,min,ef = min(440.95, 4/3·As,req) ≪ 440.95.
+    # DMO C.21.3.4.3: ρ ≥ ec. C.10-3 arriba y abajo en cualquier sección, sin excepción ⇒ requerido 440.95,
+    #   2#6 = 568 ⇒ 568/440.95 = 1.288.
+    c = run(level, d=demands(Me=0.0))["BEAM-RHO-MIN-TOP-C"]
+    if level == DMO:
+        assert c.demand == pytest.approx(440.95, rel=REL)
+        assert c.value == pytest.approx(568 / 440.95, rel=REL)
+        assert "C.21.3.4.3" in c.clause
+    else:
+        assert c.demand < 0.1 * 440.95
+
+
 @pytest.mark.parametrize(("level", "expected"), [
     (DES, 1136 / (300 * 440.95)),  # C.21.5.2.1: ρ = 0.00859 ≤ 0.025
-    (DMO, None), (DMI, None),
+    (DMO, 1136 / (300 * 440.95)),  # C.21.3.4.3: ídem
+    (DMI, None),
 ])
 def test_row_rho_025(level, expected):
     assert_row(level, run(level), "BEAM-RHO-025-TOP-I", expected)
@@ -112,7 +136,7 @@ def test_row_rho_025(level, expected):
 
 @pytest.mark.parametrize(("level", "expected", "clause"), [
     (DES, 1.0, "C.21.5.2.1"),  # 2 corridas ≥ 2
-    (DMO, 1.0, "C.21.3.4"),
+    (DMO, 1.0, "C.21.3.4.3"),  # 2 corridas #6 (≥ Nº 4) ≥ 2
     (DMI, None, None),  # DMI: solo C.1–C.20 (sin requisito de barras continuas)
 ])
 def test_row_continuous_bars(level, expected, clause):
@@ -122,11 +146,24 @@ def test_row_continuous_bars(level, expected, clause):
         assert clause in c["BEAM-CONT-2B-TOP"].clause
 
 
+@pytest.mark.parametrize(("level", "expected"), [(DES, 1.0), (DMO, 0.0), (DMI, None)])
+def test_row_continuous_bar_size(level, expected):
+    # Corridas superiores 2#3 (db = 9.5 mm). DES C.21.5.2.1: solo exige 2 barras ⇒ 2/2 = 1.0.
+    # DMO C.21.3.4.3: las barras continuas deben ser ≥ Nº 4 (12 mm) ⇒ cuentan 0 de 2 ⇒ 0.0
+    r = reinf()
+    s = r.spans[0]
+    from dataclasses import replace
+    top = dict(s.top)
+    top["C"] = FaceBars((("#6", 2), ("#3", 2)))
+    r = BeamReinforcement((replace(s, top_continuous=FaceBars.of("#3", 2), top=top),))
+    assert_row(level, run(level, r=r), "BEAM-CONT-2B-TOP", expected)
+
+
 # --------------------------------------------------------------------------- relaciones de momento
 
 
 @pytest.mark.parametrize(("level", "face", "any_top"), [
-    # Cara: DES Mn⁺ ≥ ½Mn⁻: 107.94/97.37 = 1.1085 (C.21.5.2.2); DMO ≥ ⅓: 107.94/64.91 = 1.663 (C.21.3.4.1)
+    # Cara: DES Mn⁺ ≥ ½Mn⁻: 107.94/97.37 = 1.1085 (C.21.5.2.2); DMO ≥ ⅓: 107.94/64.91 = 1.663 (C.21.3.4.4)
     # Cualquier sección (sup.): Mn(2#6, 3#5 comp. bajo el bloque): 6069c² + (597·600 − 568·420)c − 600·597·57.45 = 0
     #   ⇒ c = 49.20, a = 41.82 < d' ⇒ Mn = 102.40 kN·m. DES ≥ ¼·194.74 = 48.69 ⇒ 2.103; DMO ≥ ⅕·194.74 = 38.95 ⇒ 2.629
     (DES, 107.94 / (194.74 / 2), 102.40 / (194.74 / 4)),
@@ -193,9 +230,9 @@ def test_row_phi_060(level, phi, phivn):
 
 
 @pytest.mark.parametrize(("level", "smax_i", "lo", "first"), [
-    # DES C.21.5.3.2: s₀ = min(110.24, 6·15.9 = 95.4, 150) = 95.4 ⇒ 95.4/90 = 1.060
-    (DES, 95.4 / 90, 1040 / 1000, 1.0),
-    # DMO C.21.3.4.2: s₀ = min(110.24, 8·15.9 = 127.2, 24·9.5 = 228, 300) = 110.24 ⇒ 1.225
+    # DES C.21.5.3.2 (NSR-10, igual que DMO): s₀ = min(110.24, 8·15.9 = 127.2, 24·9.5 = 228, 300) = 110.24 ⇒ 1.225
+    (DES, 110.2375 / 90, 1040 / 1000, 1.0),
+    # DMO C.21.3.4.6: s₀ = min(110.24, 8·15.9 = 127.2, 24·9.5 = 228, 300) = 110.24 ⇒ 1.225
     (DMO, 110.2375 / 90, 1040 / 1000, 1.0),
     # DMI C.11.4.5.1: s ≤ min(d/2, 600) = 220.48 ⇒ 2.450; sin Lo ni primer estribo normativos
     (DMI, 220.475 / 90, None, None),
@@ -207,7 +244,7 @@ def test_row_confinement(level, smax_i, lo, first):
     assert_row(level, c, "BEAM-FIRST-HOOP-I", first)
 
 
-@pytest.mark.parametrize(("level", "clause"), [(DES, "C.21.5.3.4"), (DMO, "C.21.3.4.3"), (DMI, "C.11.4.5.1")])
+@pytest.mark.parametrize(("level", "clause"), [(DES, "C.21.5.3.4"), (DMO, "C.21.3.4.8"), (DMI, "C.11.4.5.1")])
 def test_row_spacing_outside_confined_zone(level, clause):
     # Zona C (todos): s ≤ d/2 = 440.95/2 = 220.48 ⇒ 220.48/200 = 1.102; cambia la cláusula
     c = run(level)
@@ -215,9 +252,10 @@ def test_row_spacing_outside_confined_zone(level, clause):
     assert clause in c["BEAM-S-MAX-C"].clause
 
 
-@pytest.mark.parametrize(("level", "expected"), [(DES, 1.0), (DMO, None), (DMI, None)])
+@pytest.mark.parametrize(("level", "expected"), [(DES, 1.0), (DMO, 1.0), (DMI, None)])
 def test_row_bar_bracing_legs(level, expected):
-    # C.21.5.3.3 + C.7.10.5.3 (solo DES): 4#6 con s libre 41.5 ≤ 150 ⇒ ceil(3/2) + 1 = 3 ramas; hay 3 ⇒ 1.0
+    # C.7.10.5.3 donde hay estribos cerrados de confinamiento: DES C.21.5.3.3, DMO C.21.3.4.7 (NSR-10).
+    # 4#6 con s libre 41.5 ≤ 150 ⇒ ceil(3/2) + 1 = 3 ramas; hay 3 ⇒ 1.0
     assert_row(level, run(level), "BEAM-LEGS-I", expected)
 
 
@@ -252,7 +290,8 @@ def test_row_joint_20db(level, expected):
 @pytest.mark.parametrize(("level", "loc", "stirr"), [
     # Traslapo inferior #5 desde x = 0.5 m, 0.80 m. Clase B (todos): 1.3·601 = 781 mm ⇒ 800/781.25 = 1.024
     # DES C.21.5.2.3: a 500 mm de la cara < 2h = 1000 ⇒ 0.5; estribos ≤ min(d/4, 100) = 100 vs 200 en C ⇒ 0.5
-    (DES, 0.5, 0.5), (DMO, None, None), (DMI, None, None),
+    # DMO C.21.3.4.5: solo prohíbe traslapos dentro de los nudos ⇒ penetración en el nudo = 0 mm (cumple)
+    (DES, 0.5, 0.5), (DMO, 0.0, None), (DMI, None, None),
 ])
 def test_row_laps(level, loc, stirr):
     c = run(level, r=reinf(splices=[Splice("bottom", 0.5, 0.80, "#5")]))
@@ -273,11 +312,12 @@ def design_demands():
 
 
 @pytest.mark.parametrize(("level", "legs", "s_i"), [
-    # DES: Ve = (295.53 + 183.18)/5 + 75 = 170.74, Vc = 0 ⇒ s,req = 173; s₀ = min(110.24, 6·19.1 = 114.6, 150) ⇒ 110;
+    # DES: Ve = (295.53 + 183.18)/5 + 75 = 170.74, Vc = 0 ⇒ s,req = 173; s₀ = min(110.24, 152.8, 228, 300) ⇒ 110;
     #      3 ramas por soporte lateral (5#6, s libre 26.4 mm)
     (DES, 3, 110.0),
-    # DMO: Ve = (239.94 + 148.83)/5 + 75 = 152.75, Vc = 119 ⇒ s,req = 310; s₀ = min(110.24, 152.8, 228, 300) ⇒ 110; 2 ramas
-    (DMO, 2, 110.0),
+    # DMO: Ve = (239.94 + 148.83)/5 + 75 = 152.75, Vc = 119 ⇒ s,req = 310; s₀ = min(110.24, 152.8, 228, 300) ⇒ 110;
+    #      3 ramas por soporte lateral (C.21.3.4.7)
+    (DMO, 3, 110.0),
     # DMI: Vu (análisis, a d) = 30·(2.5 − 0.441) + 60 = 121.78 ⇒ Vs,req = 121.78/0.75 − 119.0 = 43.4 kN
     #      ⇒ s,req = 142·420·440.95/43 400 = 606 > d/2 = 220.48 ⇒ 220; 2 ramas
     (DMI, 2, 220.0),
@@ -304,3 +344,21 @@ def test_design_levels_are_ordered():
     assert z[DES].s_mm <= z[DMO].s_mm <= z[DMI].s_mm
     ratio = {k: v.Av_mm2 / v.s_mm for k, v in z.items()}
     assert ratio[DES] >= ratio[DMO] >= ratio[DMI]
+
+
+def test_design_dmo_continuous_bars_size_and_rho_min():
+    """DMO C.21.3.4.3 en design(): barras corridas ≥ Nº 4 y As corrido ≥ As,min (ec. C.10-3) en toda sección.
+
+    Con catálogo #3–#6 y demanda baja (wu = 10, sin sismo) el óptimo DES/DMI podría usar 2#3 corridas;
+    en DMO las corridas deben ser ≥ 12 mm y As,corrido ≥ 0.0033333·300·d ≈ 441–445 mm² (d ≈ 441–445 mm).
+    """
+    opts = DesignOptions(dissipation=DMO, company={"beam_long_bars": ("#3", "#4", "#5", "#6")})
+    d = demands(wu=10.0, wg=5.0, Me=0.0)
+    res = BEAM_MODULE.design(beam(wu=5.0), d, opts)
+    assert res.status == "ok", [c.id for c in res.checks if not c.passes]
+    s = res.reinforcement.reinforcement.spans[0]
+    for fb in (s.top_continuous, s.bottom_continuous):
+        assert fb.n >= 2 and fb.db_min_mm >= 12.0
+        assert fb.area_mm2 >= 0.0033333 * 300 * 440.0
+    # check() de lo diseñado: todos los ρmin de DMO (toda sección) cumplen
+    assert all(c.passes for c in res.checks if "RHO-MIN" in c.id)

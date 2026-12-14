@@ -70,7 +70,7 @@ def test_des_design_end_to_end():
     #   Ve = (295.53 + 183.18)/5 = 95.74 kN; Vu = 95.74 + 75 = 170.74 kN; Ve ≥ ½Vu = 85.37 y Pu = 0 ⇒ Vc = 0
     #   Vs,req = 170.74/0.75 = 227.66 kN ⇒ s = 3·71·420·440.95/227 660 = 173 mm (3 ramas)
     #   Ramas (C.7.10.5.3): 5#6 con s libre 26.4 mm ⇒ ceil(4/2) + 1 = 3
-    #   s₀ = min(d/4, 6db, 150) = min(110.24, 6·19.1 = 114.6, 150) = 110.24 ⇒ s = 110 (múltiplo de 10 hacia abajo)
+    #   s₀ = min(d/4, 8db, 24dbe, 300) = min(110.24, 8·19.1 = 152.8, 228, 300) = 110.24 (C.21.5.3.2) ⇒ s = 110 (múltiplo de 10 hacia abajo)
     #   n₀ = ceil((1000 − 50)/110) + 1 = 10 ⇒ cubre 50 + 9·110 = 1040 ≥ 2h = 1000
     zi = s.stirrups["I"]
     assert (zi.bar, zi.legs, zi.s_mm, zi.count) == ("#3", 3, 110.0, 10)
@@ -107,15 +107,17 @@ def test_dmo_design_stirrups_and_ratio():
     assert res.status == "ok", [c.id for c in res.checks if not c.passes]
     s = span0(res)
     zi = s.stirrups["I"]
-    # C.21.3.4.2: s₀ = min(d/4, 8db, 24dbe, 300) = min(110.24, 152.8, 228, 300) ⇒ 110 mm; 2 ramas (sin C.7.10.5.3)
+    # C.21.3.4.6: s₀ = min(d/4, 8db, 24dbe, 300) = min(110.24, 152.8, 228, 300) ⇒ 110 mm
+    # C.21.3.4.7 + C.7.10.5.3: 5#6 arriba (s libre 26.4 mm) ⇒ esquinas + alternas = 3 ramas
     # Ve (C.21.3.3a, fy): Mn⁻ = 239.94, Mn⁺ = 148.83 ⇒ (239.94 + 148.83)/5 + 75 = 152.75 kN; Vc íntegro = 119.0
     #   Vs,req = 152.75/0.75 − 119.0 = 84.67 kN ⇒ s = 142·420·440.95/84 670 = 310 mm > s₀ ⇒ gobierna s₀
-    assert (zi.legs, zi.s_mm, zi.count) == (2, 110.0, 10)
+    assert (zi.legs, zi.s_mm, zi.count) == (3, 110.0, 10)
     cap = [c for c in res.checks if c.id.endswith("BEAM-SHR-CAP-I")][0]
     assert cap.demand == pytest.approx(152.75, rel=0.01)
-    # C.21.3.4.1: Mn⁺ ≥ Mn⁻/3 — la cara inferior cumple
+    # C.21.3.4.4: Mn⁺ ≥ Mn⁻/3 — la cara inferior cumple
     assert all(c.passes for c in res.checks if "MN-FACE" in c.id)
-    assert not any("RHO-025" in c.id or "LEGS" in c.id for c in res.checks)
+    # C.21.3.4.3 (ρ ≤ 0.025) y C.21.3.4.7 (soporte lateral) existen y cumplen en DMO
+    assert any("RHO-025" in c.id for c in res.checks) and any("LEGS" in c.id for c in res.checks)
 
 
 def test_full_catalog_picks_feasible_minimum():

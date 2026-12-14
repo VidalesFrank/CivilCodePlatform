@@ -604,7 +604,7 @@ def _splice_checks(prm: LevelRules, sto: _Story, r: StoryReinforcement, zone: bo
         bad = restricted and zone and not prm.mech_t1_in_yield_zone
         clause = "C.12.14.3" if prm.level == Dissipation.DMI else prm.splice_clause
         if bad:
-            eq = "tipo 1 / soldado no permitido donde la fluencia es probable (C.21.1.6.1, C.21.1.7.1)"
+            eq = "tipo 1 / soldado no permitido donde la fluencia es probable (C.21.1.6.2, C.21.1.7.1)"
         elif prm.level == Dissipation.DMI:
             eq = "ubicación libre; el empalme debe desarrollar 1.25fy (C.12.14.3)"
         else:
@@ -618,7 +618,7 @@ def _splice_checks(prm: LevelRules, sto: _Story, r: StoryReinforcement, zone: bo
 
 
 def _cl(prm: LevelRules, clause: str) -> str:
-    """Cita del artículo según el nivel: DMO remite a sus disposiciones (C.21.4) antes que a C.21.9."""
+    """Cita del artículo según el nivel: DMO remite a C.21.4.4 (que exige C.21.9 con excepciones)."""
     return clause if prm.level == Dissipation.DES else f"{DMO_REF} → {clause}"
 
 
@@ -658,16 +658,16 @@ def _special_eb_checks(inp: WallDesignInput, s: WallSection, mat: Materials, r: 
     s_h = be.hoop_spacing_mm
     cdm = core_dims(be.length_mm, s.tw_mm, cover, be.legs_across, be.legs_along)
     smax = eb_spacing_max(min(s.tw_mm, be.length_mm), lb.db_mm, cdm.hx_mm, prm.eb_spacing_model, hb.db_mm)
-    out.append(ratio_check("W-EB-S", _cl(prm, smax.clause), f"{etag} Separación de estribos del EB", s_h / smax.value, 1.0,
+    out.append(ratio_check("W-EB-S", prm.eb_s_clause, f"{etag} Separación de estribos del EB", s_h / smax.value, 1.0,
                            equation=f"s = {s_h:.0f} mm; {smax.equation}"))
     if prm.hx_max_mm is not None:
-        out.append(ratio_check("W-EB-HX", _cl(prm, "C.21.6.4.2"), f"{etag} Separación entre ramas hx ≤ {prm.hx_max_mm:.0f} mm",
+        out.append(ratio_check("W-EB-HX", prm.eb_hx_clause, f"{etag} Separación entre ramas hx ≤ {prm.hx_max_mm:.0f} mm",
                                cdm.hx_mm / prm.hx_max_mm, 1.0, equation=f"hx = {cdm.hx_mm:.0f} mm"))
     for idn, legs, bc, lab in (("W-EB-ASH-L", be.legs_across, cdm.bc_long_mm, "ramas a través del espesor"),
                                ("W-EB-ASH-T", be.legs_along, cdm.bc_thick_mm, "ramas a lo largo del muro")):
         rq_a = ash_required(prm.ash_coef, s_h, bc, mat.fc_MPa, mat.fyt)
         prov = legs * hb.area_mm2
-        out.append(cd_check(idn, _cl(prm, rq_a.clause), f"{etag} Confinamiento Ash ({lab})", prov, rq_a.value, umbral=1.0,
+        out.append(cd_check(idn, prm.eb_ash_clause, f"{etag} Confinamiento Ash ({lab})", prov, rq_a.value, umbral=1.0,
                             unit="mm²", equation=f"Ash = {legs}·{hb.area_mm2:.0f} = {prov:.0f} mm²; {rq_a.equation}",
                             note=prm.note))
     if not prm.anchorage_rule:

@@ -41,7 +41,7 @@ def _check(level, geom=None, lb=S1, tb=None, ds=G, cover=None, company=None, **i
 # ------------------------------------------------------------------ dimensiones mínimas
 @pytest.mark.parametrize("level,expect", [
     (DES, {"col.dims.min": (280 / 300, False), "col.dims.aspect": ((280 / 600) / 0.4, True)}),  # C.21.6.1.1-2
-    (DMO, {"col.dims.min": (280 / 250, True)}),  # C.21.3.5.1 (verificar)
+    (DMO, {"col.dims.min": (280 / 250, True)}),  # C.21.3.5.1
     (DMI, {}),  # sin requisito
 ])
 def test_dimensiones_por_nivel(level, expect):
@@ -55,7 +55,7 @@ def test_dimensiones_por_nivel(level, expect):
 
 
 # ------------------------------------------------------------------ cuantía (mismo valor, artículo distinto)
-@pytest.mark.parametrize("level,clause", [(DES, "C.21.6.3.1"), (DMO, "C.10.9.1"), (DMI, "C.10.9.1")])
+@pytest.mark.parametrize("level,clause", [(DES, "C.21.6.3.1"), (DMO, "C.21.3.5.2"), (DMI, "C.10.9.1")])
 def test_cuantia_por_nivel(level, clause):
     """ρ = 2 840/240 000 = 0.011833 ∈ [0.01, 0.04] en los tres niveles."""
     c = _ids(_check(level))["col.rho.max"]
@@ -67,7 +67,7 @@ def test_cuantia_por_nivel(level, clause):
 @pytest.mark.parametrize("level,lo", [(DES, 450.0), (DMO, 500.0), (DMI, None)])
 def test_lo_por_nivel(level, lo):
     """300×300, ln = 2 400: DES max(300, 400, 450) = 450 (C.21.6.4.1);
-    DMO max(300, 400, 500) = 500 (C.21.3.5.6, verificar); DMI no hay lo."""
+    DMO max(300, 400, 500) = 500 (C.21.3.5.6(e)-(g)); DMI no hay lo."""
     res = _check(level, geom=ColumnGeometry.rect(300, 300, 2400), lb=LongitudinalBars("#5", n_x=3, n_y=3),
                  tb=TransverseBars("#3", 75, 75, 3, 3))
     c = _ids(res).get("col.conf.lo")
@@ -81,7 +81,9 @@ def test_lo_por_nivel(level, lo):
 # ------------------------------------------------------------------ so (en lo) y s fuera de lo
 @pytest.mark.parametrize("level,so,smid", [
     (DES, 100.0, 114.6),  # so = min(400/4, 6·19.1 = 114.6, 100 + (350 − 321.3)/3 = 109.6); fuera min(6db, 150)
-    (DMO, 400 / 3, 305.6),  # so = min(8·19.1 = 152.8, 16·9.5 = 152, 400/3, 150); fuera C.7.10.5.2
+    # DMO so = min(8·19.1 = 152.8, 16·9.5 = 152, 400/3, 150) (C.21.3.5.6);
+    # fuera de lo min(2·s(lo) = 200, C.7.10.5.2 = 305.6) = 200 (C.21.3.5.11)
+    (DMO, 400 / 3, 200.0),
     (DMI, 305.6, 305.6),  # C.7.10.5.2: min(16·19.1 = 305.6, 48·9.5 = 456, 400)
 ])
 def test_separaciones_por_nivel(level, so, smid):
@@ -110,9 +112,9 @@ def test_ash_por_nivel(level, ash_x, ash_y):
 @pytest.mark.parametrize("level,ttype,rho", [
     # D = 500, Dc = 420: C.10-5 = 0.45·((500/420)² − 1)·28/420 = 0.012517
     (DES, TransverseType.TIES, 0.012517),  # aro: max(C.10-5, 0.12·28/420 = 0.008)
-    (DMO, TransverseType.TIES, 0.0053333),  # aro: 0.08·28/420 (verificar)
+    (DMO, TransverseType.TIES, 0.012517),  # aro: max(0.08·28/420 = 0.00533 (C.21-1), C.10-5) — C.21.3.5.5
     (DMI, TransverseType.TIES, None),  # aro en DMI: solo C.7.10
-    (DMO, TransverseType.SPIRAL, 0.012517),  # espiral: max(C.10-5, 0.08·f'c/fyt)
+    (DMO, TransverseType.SPIRAL, 0.012517),  # espiral: max(C.10-5, 0.08·f'c/fyt) — C.21.3.5.5
     (DMI, TransverseType.SPIRAL, 0.012517),  # espiral: C.10-5 (C.10.9.3)
 ])
 def test_rho_s_por_nivel(level, ttype, rho):
@@ -126,11 +128,11 @@ def test_rho_s_por_nivel(level, ttype, rho):
 
 
 # ------------------------------------------------------------------ hx y ramas
-@pytest.mark.parametrize("level,legs_req,has_hx", [(DES, 4, True), (DMO, 3, False), (DMI, 3, False)])
+@pytest.mark.parametrize("level,legs_req,has_hx", [(DES, 4, True), (DMO, 4, True), (DMI, 3, False)])
 def test_hx_y_ramas_por_nivel(level, legs_req, has_hx):
     """400×672, 4#10 por cara y (n_y = 4): eje a 40 + 9.5 + 16.15 = 65.65 mm ⇒ paso = 540.7/3 = 180.2 mm,
-    libre 147.9 ≤ 150 (barras alternas bastan por C.7.10.5.3 ⇒ 3 ramas), pero en DES 2·180.2 = 360.5 > 350
-    (hx, C.21.6.4.2) ⇒ todas soportadas: 4 ramas."""
+    libre 147.9 ≤ 150 (barras alternas bastan por C.7.10.5.3 ⇒ 3 ramas), pero en DES y DMO
+    2·180.2 = 360.5 > 350 (hx: DES C.21.6.4.2, DMO C.21.3.5.8) ⇒ todas soportadas: 4 ramas. DMI: 3."""
     res = _check(level, geom=ColumnGeometry.rect(400, 672, 3000), lb=LongitudinalBars("#10", n_x=2, n_y=4),
                  tb=TransverseBars("#3", 100, 100, legs_x=3, legs_y=2))
     c = _ids(res)
@@ -142,7 +144,8 @@ def test_hx_y_ramas_por_nivel(level, legs_req, has_hx):
 # ------------------------------------------------------------------ ganchos
 @pytest.mark.parametrize("level,ok", [(DES, False), (DMO, False), (DMI, True)])
 def test_gancho_90_por_nivel(level, ok):
-    """Gancho de 90°: DES/DMO exigen gancho sísmico 135° (C.21.1); DMI acepta 90° (C.7.1.3)."""
+    """Gancho de 90°: DES/DMO exigen estribos cerrados de confinamiento, que por definición llevan
+    gancho sísmico 135° (C.2; DES C.21.6.4.2, DMO C.21.3.5.8); DMI acepta 90° (C.7.1.3)."""
     tb = TransverseBars("#3", 100, 100, legs_x=3, legs_y=2, hook=HookKind.TIE_90)
     assert _ids(_check(level, tb=tb))["col.ties.hook"].passes is ok
 
@@ -190,34 +193,32 @@ def test_capacidad_dmi_no_aplica():
 
 
 # ------------------------------------------------------------------ φ = 0.60 (C.9.3.4)
-@pytest.mark.parametrize("level,company,phi", [
-    (DES, {}, "0.60"),
-    (DMO, {}, "0.75"),
-    (DMO, {"phi_shear_060_dmo": True}, "0.60"),
-    (DMI, {}, "0.75"),
-])
-def test_phi_060_por_nivel(level, company, phi):
-    """#3, 2 ramas @ 150: Vs = 2·71·420·540/150 = 214.7 kN < V@Mn = 217.0 kN (Vc = 0 en DES; en DMO/DMI
-    con Vc = 194.3 el Vn del análisis sí supera V@Mn salvo en DES) ⇒ φ = 0.60 solo donde la matriz lo exige."""
+@pytest.mark.parametrize("level,phi", [(DES, "0.60"), (DMO, "0.75"), (DMI, "0.75")])
+def test_phi_060_por_nivel(level, phi):
+    """#3, 2 ramas @ 150: Vs = 2·71·420·540/150 = 214.7 kN < V@Mn = 217.0 kN. DES: Vc = 0 en lo ⇒
+    Vn = 214.7 < 217 ⇒ φ = 0.60. DMO/DMI: el Vn del análisis = 194.3 + 214.7 = 409 > 217 ⇒ 0.75."""
     tb = TransverseBars("#3", 150, 150, 2, 2)
-    c = _ids(_s2(level, tb=tb, company=company))
+    c = _ids(_s2(level, tb=tb))
     key = "col.shear.capacity_lo.2" if level == DES else "col.shear.2"
-    if level == DMO and company:
-        # DMO: Vn = Vc + Vs = 194.3 + 214.7 = 409 > 217 ⇒ 0.75 en el análisis; se prueba con Vc = 0 imposible,
-        # así que se verifica la regla directamente
-        from engine.design.column.shear import CapacityShear, phi_for
-        cap = CapacityShear("2", True, 0, 0, 0, 0, 0, 0, 217.0, False, 0, "", "")
-        assert phi_for(214.7, cap, True, DMO, company) == 0.60
-        assert phi_for(214.7, cap, True, DMO, {}) == 0.75
-        return
     assert f"φ = {phi}" in c[key].equation
 
 
+@pytest.mark.parametrize("level,phi", [(DES, 0.60), (DMO, 0.60), (DMI, 0.75)])
+def test_phi_060_regla_por_nivel(level, phi):
+    """C.9.3.4 rige estructuras DMO y DES (no DMI): con Vn = 214.7 < V@Mn = 217.0 kN en una
+    combinación sísmica, φ = 0.60 en DES y DMO, 0.75 en DMI; con Vn = 409 > 217, 0.75 en todos."""
+    from engine.design.column.shear import CapacityShear, phi_for
+    cap = CapacityShear("2", True, 0, 0, 0, 0, 0, 0, 217.0, False, 0, "", "")
+    assert phi_for(214.7, cap, True, level, {}) == phi
+    assert phi_for(409.0, cap, True, level, {}) == 0.75
+    assert phi_for(214.7, cap, False, level, {}) == 0.75  # solo combinaciones con E
+
+
 # ------------------------------------------------------------------ traslapo
-@pytest.mark.parametrize("level,zone", [(DES, (650.0, 1950.0)), (DMO, (600.0, 2000.0)), (DMI, (0.0, 2600.0))])
+@pytest.mark.parametrize("level,zone", [(DES, (650.0, 1950.0)), (DMO, (650.0, 1950.0)), (DMI, (0.0, 2600.0))])
 def test_zona_de_traslapo_por_nivel(level, zone):
-    """ln = 2 600: DES mitad central [ln/4, 3ln/4] (C.21.6.3.3); DMO fuera de lo = max(600, 433, 500) = 600
-    ⇒ [600, 2000]; DMI toda la luz. ls = 573.3 mm en los tres (C.12.2.3, ver test_column_detailing)."""
+    """ln = 2 600: DES (C.21.6.3.2) y DMO (C.21.3.5.3) mitad central [ln/4, 3ln/4] = [650, 1 950];
+    DMI toda la luz. ls = 573.3 mm en los tres (C.12.2.3 con s = 100 en el traslapo, ver test_column_detailing)."""
     sp = _check(level, geom=ColumnGeometry.rect(400, 600, 2600)).reinforcement.splice
     assert (sp.zone_start_mm, sp.zone_end_mm) == zone
     assert sp.length_mm == pytest.approx(573.33, rel=1e-4)
@@ -226,11 +227,12 @@ def test_zona_de_traslapo_por_nivel(level, zone):
 # ------------------------------------------------------------------ columna fuerte – viga débil
 @pytest.mark.parametrize("level", LEVELS)
 def test_scwb_por_nivel(level):
-    """DES (C.21.6.2.2): ΣMnc = 2·325.5 = 651.1 ≥ 1.2·250 = 300 ⇒ C/D = 2.170 (Mn a mano, ver arriba).
-    DMO/DMI: no se exige."""
+    """DES (C.21.6.2.2) y DMO (C.21.3.6.2), misma ec. C.21-4: ΣMnc = 2·325.5 = 651.1 ≥ 1.2·250 = 300
+    ⇒ C/D = 2.170 (Mn a mano, ver arriba). DMI: no se exige."""
     c = _ids(_s2(level, scwb_sum_mnb_m3_kNm=250.0))
-    if level == DES:
+    if level in (DES, DMO):
         assert c["col.scwb.3"].value == pytest.approx(2.1703, rel=0.01)
+        assert c["col.scwb.3"].clause == ("C.21.6.2.2 (C.21-4)" if level == DES else "C.21.3.6.2 (C.21-4)")
     else:
         assert "col.scwb.3" not in c
 
@@ -287,9 +289,12 @@ def test_e2e_diferencias_entre_niveles(e2e):
     ids = {lv: {x.id for x in e2e[lv][0].checks} for lv in LEVELS}
     assert {"col.conf.hx", "col.scwb.3", "col.dims.aspect"} <= ids[DES]
     assert "col.shear.capacity_lo.2" in ids[DES] and "col.shear.capacity_lo.2" in ids[DMO]
-    assert not ({"col.conf.hx", "col.scwb.3"} & ids[DMO])
+    assert {"col.conf.hx", "col.scwb.3"} <= ids[DMO]  # C.21.3.5.8, C.21.3.6.2
+    assert "col.dims.aspect" not in ids[DMO]
+    assert not ({"col.conf.hx", "col.scwb.3"} & ids[DMI])
+    assert t[DMO].s_mid_mm <= 2 * t[DMO].s_lo_mm  # C.21.3.5.11
     assert not any(i.startswith(("col.shear.capacity", "col.conf.ash", "col.conf.lo", "col.dims")) for i in ids[DMI])
     assert {"col.conf.ash_x", "col.conf.lo", "col.dims.min"} <= ids[DMO]
     assert des.reinforcement.splice.zone_start_mm == 650.0
-    assert dmo.reinforcement.splice.zone_start_mm == 600.0
+    assert dmo.reinforcement.splice.zone_start_mm == 650.0  # mitad central, C.21.3.5.3
     assert dmi.reinforcement.splice.zone_start_mm == 0.0

@@ -79,8 +79,24 @@ confirmarse antes de fijarlos como fixtures. Las citas NSR-10 marcadas
 | 0 | `engine.design` (tipos, registro) + `engine.design.common` (barras C.3.5, materiales, φ, C/D, ld/ldh/traslapos, ganchos, flexión, cortante, recubrimientos, combinaciones B.2.4 + 100/30, núcleo P-M poligonal biaxial) | ✅ 2026-12-14 — 49 tests |
 | 1 | Vigas, columnas, muros, zapatas (reemplazan la lógica del worker) | ✅ con matriz DES/DMO/DMI |
 | 2 | Pilas y dados, nervios/losas/escaleras, vigas de fundación, muros de contención, no estructurales, muro de sótano | ✅ con matriz por nivel |
-| 2.5 | Resolver citas «verificar texto NSR-10» contra el texto oficial; respuestas del ingeniero | Pendiente |
+| 2.5 | Resolver citas «verificar texto NSR-10» contra el texto oficial; respuestas del ingeniero | ✅ 2026-12-14: las 111 marcas resueltas contra los Títulos B, C y H (vigas, columnas, muros y cimentaciones). Hubo reglas corregidas en vigas DMO/DES, columnas DMO (s fuera de lo ≤ 2·s(lo), ρs de aro circular con C.10-5, φ 0.60, traslapo en la mitad central, ΣMnc ≥ 1.2ΣMnb, hx ≤ 350), muros DMO (EB: s del borde, φ 0.60), empalme dovela–columna DMO y vigas de amarre DMI. Quedan «(pendiente: …)», sobre todo del Título A (no disponible): fuerza de amarre A.3.6.4.2, Ω₀ y A.2.5.1; B.2.4-5 + 1.6H en muros; la matriz de pilotes frente a la Tabla C.15.11-1 (04); el alcance de C.21.3.2 en columnas DMO; y las columnas DMI con ln ≤ 5c1 (C.21.2.3). Decisiones del ingeniero: ver abajo |
 | 3 | Worker solo orquesta (`registry.get(tipo).design(...)`), persistencia y UI genéricas por tipo | Pendiente |
+
+## Decisiones del ingeniero (2026-12-14)
+
+| Tema | Decisión | Dónde |
+|---|---|---|
+| Signo de momentos ETABS en zapatas | ey = −Mx/P (M2), ex = +My/P (M3) | `footing/inputs.py`, `footing/designer.py` |
+| Contacto mínimo zapata–suelo | 100 % con servicio estático, 75 % con sismo [EMPRESA] | `footing/soil.py` (`min_contact_static/seismic`) |
+| Deslizamiento en muros de contención | FS estático **1.60**: lo exige la Tabla H.6.9-1. Se había preguntado 1.5, pero queda el mínimo NSR-10. Con sismo 1.05 | `retaining_wall/inputs.py` (`StabilityLimits`) |
+| Empuje pasivo en deslizamiento | 50 % del pasivo de Rankine [EMPRESA] | `retaining_wall/inputs.py` (`passive_fraction`) |
+| Esfuerzos axiales de pilas 0.25/0.33/0.35·f'c | Se mantienen como valor por defecto [EMPRESA], editables; no son NSR-10 | `pier/axial.py` |
+| Armado longitudinal de columnas | Se prefieren más barras delgadas: entre los armados con Ast ≤ Ast_min·(1 + 5 %) se toma el de menor calibre que cumpla [EMPRESA] | `column/designer.py` (`long_bar_preference` = `thin`/`min_as`, `long_bar_as_tolerance`) |
+| Empuje sísmico de tierras | Mononobe-Okabe (muros de contención) | `retaining_wall/pressure.py`; en sótanos ver la nota de abajo |
+| Zona de apoyo en vigas sin dato | Ln/4 (con advertencia) | `beam/designer.py` |
+
+Nota sobre los sótanos: el módulo `basement_wall` modela muros restringidos por las losas y pide el
+método de forma explícita (Wood o Seed-Whitman). Falta confirmar si también debe usar Mononobe-Okabe.
 
 Tests: `docker compose exec api python -m pytest /app/packages/engine/tests -q`
 (1 fallo preexistente ajeno: `tests/test_seismic.py::test_bogota_suelo_D_spectral_params`, tolerancia 1e-6 sobre un dato redondeado a 4 cifras).

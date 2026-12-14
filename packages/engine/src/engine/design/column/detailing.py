@@ -1,18 +1,19 @@
 """Detallado de columnas: cuantías, número y separación de barras, dimensiones, ALR, traslapos.
 
-- ρ: 0.01 ≤ ρ ≤ 0.04 (C.10.9.1; DES C.21.6.3.1). Límites ajustables por
+- ρ: 0.01 ≤ ρ ≤ 0.04 (DES C.21.6.3.1; DMO C.21.3.5.2; DMI C.10.9.1). Límites ajustables por
   `company["rho_min"]`, `company["rho_max"]`.
 - Número mínimo de barras: 4 con estribos rectangulares o circulares, 6 con espiral (C.10.9.2).
 - Separación libre ≥ max(1.5·db, 40 mm, 4/3·agregado) (C.7.6.3, C.3.3.2).
 - Dimensiones: DES b_min ≥ 300 mm y b_min/b_max ≥ 0.4 (C.21.6.1.1-2); DMO b_min ≥ 250 mm
-  (C.21.3.5.1, *verificar*).
+  (C.21.3.5.1). Las excepciones para secciones T, C o I (DES 250 mm y 0.09 m²; DMO 200 mm y
+  0.0625 m²) no se modelan (solo secciones rectangulares y circulares).
 - ALR = Pu/(f'c·Ag) — **criterio de empresa** (no es C/D ni artículo NSR-10), límite
   `company["alr_limit"]` (0.30 por defecto, methodology §9.2).
-- Traslapo (C.21.6.3.3 DES): solo en la mitad central de la luz libre, como empalme de
-  TRACCIÓN clase B = 1.3·ld (C.12.15.1; ld = menor de C.12.2.2 y C.12.2.3 con Ktr de los
-  estribos del traslapo, sin reducción por exceso de refuerzo),
-  con el refuerzo transversal de lo (s ≤ so, C.21.6.4.2-3) en toda su longitud. DMO: fuera de
-  lo (criterio conservador, ver informe); DMI: centrado, sin restricción de zona.
+- Traslapo: DES (C.21.6.3.2) y DMO (C.21.3.5.3) solo en la mitad central de la luz libre, como
+  empalme de TRACCIÓN clase B = 1.3·ld (C.12.15.1; ld = menor de C.12.2.2 y C.12.2.3 con Ktr de
+  los estribos del traslapo, sin reducción por exceso de refuerzo). En DES con el refuerzo
+  transversal de lo (s ≤ so, C.21.6.3.2) en toda su longitud; en DMO con el de fuera de lo.
+  DMI: centrado, sin restricción de zona.
 """
 
 from __future__ import annotations
@@ -151,7 +152,7 @@ def splice_design(geom: ColumnGeometry, mat: Materials, lb: LongitudinalBars, tb
 
 
 def scwb_checks(inp: ColumnInput, sec: Section, demands: Sequence[Demand], dissipation: Dissipation) -> list[Check]:
-    """Columna fuerte – viga débil (C.21.6.2.2, solo donde la matriz lo exige):
+    """Columna fuerte – viga débil (DES C.21.6.2.2, DMO C.21.3.6.2; ec. C.21-4):
     ΣMnc ≥ factor·ΣMnb, con Mnc el MENOR Mn de la columna en el rango de Pu sísmico."""
     R = rules(dissipation)
     if R.scwb_factor is None:
@@ -175,5 +176,6 @@ def scwb_checks(inp: ColumnInput, sec: Section, demands: Sequence[Demand], dissi
             f"col.scwb.{ax}", R.scwb_clause, f"Columna fuerte – viga débil (M{ax})", cap, R.scwb_factor * mnb,
             umbral=1.0, unit="kN·m",
             equation=f"ΣMnc = {mnc:.1f} + {mnc_above:.1f} = {cap:.1f} kN·m ≥ {R.scwb_factor}·ΣMnb = "
-                     f"{R.scwb_factor}·{mnb:.1f} = {R.scwb_factor * mnb:.1f} kN·m (Mnc mínimo en Pu∈[{P_lo:.0f}, {P_hi:.0f}])"))
+                     f"{R.scwb_factor}·{mnb:.1f} = {R.scwb_factor * mnb:.1f} kN·m (Mnc mínimo en Pu∈[{P_lo:.0f}, {P_hi:.0f}])",
+            note=R.scwb_alt_note))
     return out

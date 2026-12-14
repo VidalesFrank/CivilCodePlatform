@@ -34,7 +34,7 @@ class WallRules:
 
 
 _COMMON = dict(
-    stability="H.6.9-1 (verificar numeración): FS volcamiento 3.0/2.0, deslizamiento 1.6/1.05, e ≤ B/6 / B/4 "
+    stability="Tabla H.6.9-1 (H.6.9): FS volcamiento 3.0/2.0, deslizamiento 1.6/1.05, e ≤ B/6 / B/4 "
               "— comparación exacta",
     combos="B.2.4.2 con H = 1.6 donde suma; E = ΔPae + inercias con kh (no se divide por R)",
     phi_shear=0.75,
@@ -50,7 +50,7 @@ DES = WallRules(level=Dissipation.DES,
 DMO = WallRules(level=Dissipation.DMO,
                 seismic_case="Obligatorio (H.6; kh del estudio, amenaza intermedia)", **_COMMON)  # type: ignore[arg-type]
 DMI = WallRules(level=Dissipation.DMI,
-                seismic_case="Obligatorio (H.6, verificar texto NSR-10 para amenaza baja); kh = 0 solo como "
+                seismic_case="Obligatorio (H.6.8: empujes sísmicos en todas las zonas de amenaza, kh según H.5.2.5); kh = 0 solo como "
                              "decisión explícita del ingeniero", **_COMMON)  # type: ignore[arg-type]
 
 RULES: dict[Dissipation, WallRules] = {Dissipation.DES: DES, Dissipation.DMO: DMO, Dissipation.DMI: DMI}

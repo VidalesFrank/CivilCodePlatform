@@ -138,9 +138,9 @@ def test_des_confined_spacing_lo_and_legs_fail():
     res = BEAM_MODULE.check(beam(), reinf(bad), demands(), DesignOptions(dissipation=Dissipation.DES))
     c = by_id(res)
     assert res.status == "fail"
-    # C.21.5.3.2 (DES): s₀ = min(d/4, 6db, 150) = min(440.95/4 = 110.24, 6·15.9 = 95.4, 150) = 95.4 mm
-    # (d = min(d_sup, d_inf) = 440.95; db,long,mín = #5 = 15.9) ⇒ C/D = 95.4/150 = 0.636
-    assert c["BEAM-S-MAX-I"].value == pytest.approx(95.4 / 150, rel=1e-3)
+    # C.21.5.3.2 (DES, NSR-10): s₀ = min(d/4, 8db, 24dbe, 300) = min(440.95/4 = 110.24, 8·15.9 = 127.2, 228, 300)
+    # = 110.24 mm (d = min(d_sup, d_inf) = 440.95; db,long,mín = #5 = 15.9) ⇒ C/D = 110.24/150 = 0.735
+    assert c["BEAM-S-MAX-I"].value == pytest.approx(110.2375 / 150, rel=1e-3)
     assert not c["BEAM-S-MAX-I"].passes
     # Lo: 950 < 1000 ⇒ 0.95
     assert c["BEAM-LO-I"].value == pytest.approx(0.95)
@@ -152,31 +152,34 @@ def test_dmo_confined_spacing_is_different():
     bad = StirrupZone("#3", 2, 150.0, 7)
     res = BEAM_MODULE.check(beam(), reinf(bad), demands(), DesignOptions(dissipation=Dissipation.DMO))
     c = by_id(res)
-    # C.21.3.4.2 (DMO): s₀ = min(d/4, 8db, 24dbe, 300) = min(110.24, 127.2, 228, 300) = 110.24 ⇒ C/D = 0.735
+    # C.21.3.4.6 (DMO): s₀ = min(d/4, 8db, 24dbe, 300) = min(110.24, 127.2, 228, 300) = 110.24 ⇒ C/D = 0.735
     assert c["BEAM-S-MAX-I"].value == pytest.approx(110.2375 / 150, rel=1e-3)
-    assert "BEAM-LEGS-I" not in c  # el soporte lateral C.7.10.5.3 solo se exige en DES (C.21.5.3.3)
+    # C.21.3.4.7 (DMO, NSR-10): soporte lateral C.7.10.5.3 donde hay estribos cerrados de confinamiento:
+    # 4#6 (s libre 41.5 ≤ 150) ⇒ esquinas + alternas = 3 ramas; hay 2 ⇒ 2/3
+    assert c["BEAM-LEGS-I"].value == pytest.approx(2 / 3) and "C.21.3.4.7" in c["BEAM-LEGS-I"].clause
 
 
 # --------------------------------------------------------------------------- DMO
 
 
 def test_dmo_capacity_shear_uses_mn_and_full_vc():
-    good = StirrupZone("#3", 2, 110.0, 10)  # 50 + 9·110 = 1040 ≥ 1000; s₀ DMO = 110.24 ✓
+    good = StirrupZone("#3", 3, 110.0, 10)  # 50 + 9·110 = 1040 ≥ 1000; s₀ DMO = 110.24 ✓; 3 ramas (C.21.3.4.7)
     res = BEAM_MODULE.check(beam(), reinf(good), demands(), DesignOptions(dissipation=Dissipation.DMO))
     c = by_id(res)
     assert res.status == "ok", [x.id for x in res.checks if not x.passes]
     # C.21.3.3(a): Ve = (Mn⁻I + Mn⁺J)/Ln + Vg = (194.74 + 107.94)/5 + 50 = 60.54 + 50 = 110.54 kN
     cap = c["BEAM-SHR-CAP-I"]
     assert cap.demand == pytest.approx(110.54, rel=REL)
-    # Vc íntegro en DMO = 119.00 kN; Vs = 2·71·420·440.95/110 = 239.07 kN ⇒ φVn = 0.75·358.07 = 268.55 kN
-    assert cap.capacity == pytest.approx(268.55, rel=REL)
-    # C.21.3.4.1: Mn⁺ ≥ Mn⁻/3 ⇒ 107.94 ≥ 64.91 ⇒ C/D = 1.663
+    # Vc íntegro en DMO = 119.00 kN; Vs = 3·71·420·440.95/110 = 358.61 kN ⇒ φVn = 0.75·477.61 = 358.21 kN
+    assert cap.capacity == pytest.approx(358.21, rel=REL)
+    # C.21.3.4.4: Mn⁺ ≥ Mn⁻/3 ⇒ 107.94 ≥ 64.91 ⇒ C/D = 1.663
     assert c["BEAM-MN-FACE-I"].value == pytest.approx(107.94 / (194.74 / 3), rel=REL)
-    assert "BEAM-RHO-025-TOP-I" not in c  # ρ ≤ 0.025 es requisito DES (C.21.5.2.1)
+    # C.21.3.4.3 (NSR-10 también lo exige en DMO): ρ = 1136/(300·440.95) = 0.00859 ≤ 0.025
+    assert c["BEAM-RHO-025-TOP-I"].value == pytest.approx(1136 / (300 * 440.95), rel=REL)
 
 
 def test_dmo_option_b_with_doubled_E():
-    good = StirrupZone("#3", 2, 110.0, 10)
+    good = StirrupZone("#3", 3, 110.0, 10)
     res = BEAM_MODULE.check(beam(ve_E_kN=20.0), reinf(good), demands(), DesignOptions(dissipation=Dissipation.DMO))
     # C.21.3.3(b): Vg + 2·VE = 50 + 2·20 = 90 kN < (a) = 110.54 ⇒ gobierna el menor = 90 kN
     assert by_id(res)["BEAM-SHR-CAP-I"].demand == pytest.approx(90.0, rel=REL)
@@ -220,10 +223,13 @@ def test_gravity_shear_from_named_combo():
 
 
 def test_des_geometry_bw_limit():
-    # C.21.5.1.3: bw ≥ max(0.3h, 250) = max(150, 250) = 250 mm; con bw = 200 ⇒ C/D = 200/250 = 0.8
-    inp = BeamInput(b_m=0.20, h_m=0.50, materials=Materials(28.0, 420.0),
-                    spans=(BeamSpan("V1", 0.0, 5.0, wu_kN_m=20.0),),
-                    supports=(Support(SupportKind.COLUMN, 500, 500), Support(SupportKind.COLUMN, 500, 500)))
-    res = BEAM_MODULE.check(inp, reinf(GOOD_END), demands(), DesignOptions(dissipation=Dissipation.DES))
-    bw = by_id(res)["BEAM-GEOM-BW"]
-    assert bw.value == pytest.approx(0.8) and not bw.passes
+    # C.21.5.1.3 (NSR-10): bw "no menor que el más pequeño de 0.3h y 250 mm" ⇒ bw ≥ min(0.3h, 250)
+    # h = 500: min(150, 250) = 150 ⇒ bw = 200 cumple, C/D = 200/150 = 1.333
+    # h = 1000: min(300, 250) = 250 ⇒ bw = 200 no cumple, C/D = 200/250 = 0.8
+    for h, expected, ok in ((0.50, 200 / 150, True), (1.00, 0.8, False)):
+        inp = BeamInput(b_m=0.20, h_m=h, materials=Materials(28.0, 420.0),
+                        spans=(BeamSpan("V1", 0.0, 5.0, wu_kN_m=20.0),),
+                        supports=(Support(SupportKind.COLUMN, 500, 500), Support(SupportKind.COLUMN, 500, 500)))
+        res = BEAM_MODULE.check(inp, reinf(GOOD_END), demands(), DesignOptions(dissipation=Dissipation.DES))
+        bw = by_id(res)["BEAM-GEOM-BW"]
+        assert bw.value == pytest.approx(expected) and bw.passes == ok

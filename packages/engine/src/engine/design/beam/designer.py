@@ -267,6 +267,7 @@ def _check_span(inp: BeamInput, ctx: _Span, sr: SpanReinforcement, demands: Dema
                     s.eps_t, st.eps_t_min,
                     equation=f"εt = 0.003·(dt − c)/c = 0.003·({s.dt_mm:.1f} − {s.c_mm:.1f})/{s.c_mm:.1f} = {s.eps_t:.4f}",
                 ))
+            if st.rules.min_steel_43_exception and Mu > 1e-6:
                 req = as_required_rect(Mu, b, d, mat).value
                 amin = as_min_flexure(b, d, mat).value
                 eff = min(amin, 4.0 / 3.0 * req)
@@ -274,6 +275,14 @@ def _check_span(inp: BeamInput, ctx: _Span, sr: SpanReinforcement, demands: Dema
                     f"{P}BEAM-RHO-MIN-{tag}-{z}", st.rules.min_steel_clause,
                     f"Acero mínimo zona {z} {tag}", arr.area_mm2, eff, unit="mm²",
                     equation=f"As,min,ef = min(As,min = {amin:.0f}, 4/3·As,req = {4 / 3 * req:.0f}) = {eff:.0f} mm² ≤ As = {arr.area_mm2:.0f}",
+                ))
+            elif not st.rules.min_steel_43_exception:
+                # DMO C.21.3.4.3: ρ ≥ ec. C.10-3 arriba y abajo en cualquier sección (sin la excepción 4/3)
+                amin = as_min_flexure(b, d, mat).value
+                acc.checks.append(min_check(
+                    f"{P}BEAM-RHO-MIN-{tag}-{z}", st.rules.min_steel_clause,
+                    f"Acero mínimo zona {z} {tag} (toda sección)", arr.area_mm2, amin, unit="mm²",
+                    equation=f"As,min = max(0.25√f'c, 1.4)/fy·bw·d = {amin:.0f} mm² ≤ As = {arr.area_mm2:.0f}",
                 ))
             if st.rules.rho_025_clause:
                 rho = arr.area_mm2 / (b * d)
@@ -292,9 +301,16 @@ def _check_span(inp: BeamInput, ctx: _Span, sr: SpanReinforcement, demands: Dema
     # ---------------------------------------------------------------- continuidad y C.12.11.1
     if st.rules.continuous_clause:
         cl = st.rules.continuous_clause
+        dbm = st.rules.continuous_min_db_mm
         for tag, fb in (("TOP", sr.top_continuous), ("BOT", sr.bottom_continuous)):
-            acc.checks.append(min_check(f"{P}BEAM-CONT-2B-{tag}", cl, f"≥ 2 barras continuas {tag}", fb.n, 2,
-                                        equation=f"n continuas = {fb.n} ≥ 2"))
+            if dbm is None:
+                acc.checks.append(min_check(f"{P}BEAM-CONT-2B-{tag}", cl, f"≥ 2 barras continuas {tag}", fb.n, 2,
+                                            equation=f"n continuas = {fb.n} ≥ 2"))
+            else:
+                # DMO C.21.3.4.3: solo cuentan las barras continuas de diámetro ≥ Nº 4 (1/2") ó 12M
+                n_ok = sum(n for lbl, n in fb.bars if bar(lbl).db_mm >= dbm - 1e-6)
+                acc.checks.append(min_check(f"{P}BEAM-CONT-2B-{tag}", cl, f"≥ 2 barras continuas ≥ Nº 4 {tag}", n_ok, 2,
+                                            equation=f"n continuas con db ≥ {dbm:.0f} mm = {n_ok} ≥ 2"))
     frac = 4.0 if (ctx.cont_i or ctx.cont_j) else 3.0
     as_pos_max = max(sr.bottom[z].area_mm2 for z in ZONES)
     acc.checks.append(min_check(
@@ -344,10 +360,16 @@ def _check_span(inp: BeamInput, ctx: _Span, sr: SpanReinforcement, demands: Dema
         dmax = max(g.d_top("I"), g.d_top("J"), g.d_bot("C"))
         acc.checks.append(min_check(f"{P}BEAM-GEOM-LN", RL.ln_4d_clause, "Ln ≥ 4d", Ln_mm, 4.0 * dmax, unit="mm",
                                     equation=f"Ln = {Ln_mm:.0f} ≥ 4·{dmax:.1f} = {4 * dmax:.0f} mm"))
-    if RL.bw_min_clause:
-        bmin = max(0.3 * h, 250.0)
-        acc.checks.append(min_check(f"{P}BEAM-GEOM-BW", RL.bw_min_clause, "bw ≥ max(0.3h, 250 mm)", b, bmin, unit="mm",
-                                    equation=f"bw = {b:.0f} ≥ max(0.3·{h:.0f}, 250) = {bmin:.0f} mm"))
+    if RL.bw_min_clause and RL.bw_min_abs_mm is not None:
+        if RL.bw_min_k_h is not None:
+            bmin = min(RL.bw_min_k_h * h, RL.bw_min_abs_mm)
+            txt = f"bw ≥ min({RL.bw_min_k_h:g}h, {RL.bw_min_abs_mm:.0f} mm)"
+            eq = f"bw = {b:.0f} ≥ min({RL.bw_min_k_h:g}·{h:.0f}, {RL.bw_min_abs_mm:.0f}) = {bmin:.0f} mm"
+        else:
+            bmin = RL.bw_min_abs_mm
+            txt = f"bw ≥ {bmin:.0f} mm"
+            eq = f"bw = {b:.0f} ≥ {bmin:.0f} mm"
+        acc.checks.append(min_check(f"{P}BEAM-GEOM-BW", RL.bw_min_clause, txt, b, bmin, unit="mm", equation=eq))
     if RL.bw_support_clause:
         for end in ("I", "J"):
             sp = ctx.sup(end)
@@ -604,15 +626,22 @@ def _check_development(inp: BeamInput, ctx: _Span, sr: SpanReinforcement, st: _S
         acc.checks.append(min_check(f"{P}BEAM-LAP-LEN-{k}", RL.lap_clause, f"Longitud de traslapo {spl.face} {bb.label}",
                                     spl.length_m * 1000, lap.value, unit="mm", equation=lap.equation))
         x0, x1 = spl.x_start_m * 1000, (spl.x_start_m + spl.length_m) * 1000
-        if RL.lap_location_clause:
-            Lo_mm = 2.0 * h
+        if RL.lap_location_clause and RL.lap_exclusion_h is not None:
             di = x0 if ctx.sup_i.restrained else math.inf
             dj = ctx.Ln_mm - x1 if ctx.sup_j.restrained else math.inf
             dmin = min(di, dj)
-            acc.checks.append(min_check(f"{P}BEAM-LAP-LOC-{k}", RL.lap_location_clause,
-                                        "Traslapo fuera de nudos y de 2h desde la cara",
-                                        dmin if math.isfinite(dmin) else Lo_mm, Lo_mm, unit="mm",
-                                        equation=f"distancia a la cara = {dmin:.0f} ≥ 2h = {Lo_mm:.0f} mm"))
+            if RL.lap_exclusion_h > 0:
+                Lo_mm = RL.lap_exclusion_h * h
+                acc.checks.append(min_check(f"{P}BEAM-LAP-LOC-{k}", RL.lap_location_clause,
+                                            f"Traslapo fuera de nudos y de {RL.lap_exclusion_h:g}h desde la cara",
+                                            dmin if math.isfinite(dmin) else Lo_mm, Lo_mm, unit="mm",
+                                            equation=f"distancia a la cara = {dmin:.0f} ≥ {RL.lap_exclusion_h:g}h = {Lo_mm:.0f} mm"))
+            else:
+                # solo prohibido dentro del nudo: penetración del traslapo más allá de la cara ≤ 0
+                pen = max(0.0, -dmin) if math.isfinite(dmin) else 0.0
+                acc.checks.append(ratio_check(f"{P}BEAM-LAP-LOC-{k}", RL.lap_location_clause,
+                                              "Traslapo fuera de los nudos", pen, 0.0, unit="mm",
+                                              equation=f"penetración en el nudo = {pen:.0f} mm ≤ 0"))
         d = min(h - g.top_c.centroid_mm, h - g.bot_c.centroid_mm)
         s_lim = det.splice_stirrup_s_max(RL, d)
         if s_lim is not None:
@@ -718,6 +747,8 @@ def _design_top(inp: BeamInput, ctxs: list[_Span], st: _Settings, edge: float,
     mat, b, h = inp.materials, inp.b_mm, inp.h_mm
     best: _FaceState | None = None
     for bb in st.long_bars:
+        if st.rules.continuous_min_db_mm is not None and bb.db_mm < st.rules.continuous_min_db_mm - 1e-6:
+            continue  # DMO C.21.3.4.3: barras continuas ≥ Nº 4 (un solo calibre por cara)
         A = bb.area_mm2
         ld = _ld(bb, inp, st, top=True)
         for n_cont in range(2, 40):
@@ -726,6 +757,8 @@ def _design_top(inp: BeamInput, ctxs: list[_Span], st: _Settings, edge: float,
                 break
             d_c = effective_depth(arr_c, h)
             As_c = n_cont * A
+            if not st.rules.min_steel_43_exception and As_c < as_min_flexure(b, d_c, mat).value - 1e-6:
+                continue  # DMO C.21.3.4.3: ρmin (C.10-3) en toda sección ⇒ lo garantizan las barras corridas
             n: dict[tuple[int, str], int] = {}
             zi: dict[int, float] = {}
             zj: dict[int, float] = {}
@@ -749,7 +782,7 @@ def _design_top(inp: BeamInput, ctxs: list[_Span], st: _Settings, edge: float,
             if not ok:
                 continue
             _shared(ctxs, n)
-            # C.21.5.2.2 / C.21.3.4.1: Mn corrido ≥ Mn,máx cara / k (estimación Whitney; check() lo confirma)
+            # C.21.5.2.2 / C.21.3.4.4: Mn corrido ≥ Mn,máx cara / k (estimación Whitney; check() lo confirma)
             if st.rules.k_any is not None:
                 k_any = st.rules.k_any
                 mn_c = mn_whitney(As_c, b, d_c, mat)
@@ -788,6 +821,8 @@ def _design_bottom(inp: BeamInput, ctxs: list[_Span], st: _Settings, edge: float
             mn_top[(ctx.idx, e)] = mn_whitney(nt * top.bar.area_mm2, b,
                                               effective_depth(_arr_n(top.bar, nt, inp, edge, st), h), mat)
     for bb in st.long_bars:
+        if st.rules.continuous_min_db_mm is not None and bb.db_mm < st.rules.continuous_min_db_mm - 1e-6:
+            continue  # DMO C.21.3.4.3: barras continuas ≥ Nº 4 (un solo calibre por cara)
         A = bb.area_mm2
         ld = _ld(bb, inp, st, top=False)
         for n_cont in range(2, 40):
@@ -796,6 +831,8 @@ def _design_bottom(inp: BeamInput, ctxs: list[_Span], st: _Settings, edge: float
                 break
             d_c = effective_depth(arr_c, h)
             As_c = n_cont * A
+            if not st.rules.min_steel_43_exception and As_c < as_min_flexure(b, d_c, mat).value - 1e-6:
+                continue  # DMO C.21.3.4.3: ρmin (C.10-3) en toda sección ⇒ lo garantizan las barras corridas
             n: dict[tuple[int, str], int] = {}
             zi: dict[int, float] = {}
             zj: dict[int, float] = {}
@@ -1280,7 +1317,7 @@ class BeamModule:
         lap_t = det.lap_length(bt, mat, top=top_cast, favorable=arr_tc.clear_spacing_mm >= bt.db_mm).value
         lap_b = det.lap_length(bbm, mat, top=False, favorable=arr_bc.clear_spacing_mm >= bbm.db_mm).value
         s_spl = det.splice_stirrup_s_max(RL, d)
-        lo_m = 2.0 * h / 1000 if RL.lap_location_clause else 0.0
+        lo_m = (RL.lap_exclusion_h or 0.0) * h / 1000 if RL.lap_location_clause else 0.0
         lo_i = lo_m if c.sup_i.restrained else 0.0
         lo_j = lo_m if c.sup_j.restrained else 0.0
         t0 = max(lo_i, sr.top_bar_length_i_m or 0.0)

@@ -132,8 +132,11 @@ def test_phi_060_rule_c934a():
 
 
 def test_s0_des_and_dmo():
-    # DES: min(d/4, 6db, 150) con d = 440.95, db,long = 15.9 ⇒ min(110.24, 95.4, 150) = 95.4 mm
-    assert det.s0_max(RULES[Dissipation.DES], 440.95, 15.9, 9.5).value == pytest.approx(95.4)
+    # DES (C.21.5.3.2, NSR-10): min(d/4, 8db, 24dbe, 300) con d = 440.95, db,long = 15.9, dbe = 9.5
+    #   ⇒ min(110.24, 127.2, 228, 300) = 110.24 mm
+    assert det.s0_max(RULES[Dissipation.DES], 440.95, 15.9, 9.5).value == pytest.approx(110.2375)
+    # db,long = 9.5 (#3): DES min(110.24, 76.0, 228, 300) = 76.0 mm (gobierna 8db)
+    assert det.s0_max(RULES[Dissipation.DES], 440.95, 9.5, 9.5).value == pytest.approx(76.0)
     # DMO: min(d/4, 8db, 24dbe, 300) con d = 450, db = 19.1, dbe = 9.5 ⇒ min(112.5, 152.8, 228, 300) = 112.5
     assert det.s0_max(RULES[Dissipation.DMO], 450.0, 19.1, 9.5).value == pytest.approx(112.5)
 

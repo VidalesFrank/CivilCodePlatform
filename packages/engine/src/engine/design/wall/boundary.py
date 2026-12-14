@@ -7,13 +7,18 @@
   BUG-CC 1: el umbral de CivilCode era 10 veces menor y sin momento).
 - Longitud horizontal (C.21.9.6.4a): max(c − 0.1·lw, c/2); con aletas incluye la aleta y
   ≥ 300 mm dentro del alma (C.21.9.6.4b).
-- Confinamiento (C.21.9.6.4c → C.21.6.4.2–4, sin ec. C.21-4): Ash ≥ 0.09·s·bc·f'c/fyt en las
-  DOS direcciones (corrige A7 de ARCO); s ≤ min(b/3, 6·db, s0), s0 = 100 + (350 − hx)/3 ∈ [100, 150]
-  (corrige A6 de ARCO, que usaba la fórmula de columnas DMO); hx ≤ 350 mm.
+- Confinamiento DES (C.21.9.6.4c → C.21.6.4.2–4, sin ec. C.21-7): Ash ≥ 0.09·s·bc·f'c/fyt
+  (C.21-8) en las DOS direcciones (corrige A7 de ARCO); s ≤ min(b/3, 6·db, s0),
+  s0 = 100 + (350 − hx)/3 ∈ [100, 150] (C.21.9.6.4c sustituye b/4 de C.21.6.4.3(a) por b/3;
+  corrige A6 de ARCO, que usaba la fórmula de columnas DMO); hx ≤ 350 mm.
+- Confinamiento DMO (C.21.4.4.3 sustituye C.21.9.6.4c): C.21.3.5.6(a)-(d), C.21.3.5.7 sin la
+  ec. C.21-2 (Ash ≥ 0.06·s·bc·f'c/fyt, C.21-3) y C.21.3.5.8 (hx ≤ 350 mm); el límite (c) pasa a
+  b/2 sin necesidad de ser menor que 150 mm.
 - Borde no especial (C.21.9.6.5): si ρ_borde > 2.8/fy, refuerzo transversal con s ≤ 200 mm.
 
-DMO: los parámetros (δu/hw mínimo, σ de requerir/descontinuar y coeficiente de Ash) vienen de
-la metodología como criterio de empresa / por verificar y son configurables (opts.company).
+DMO: δu/hw ≥ 0.0035 (C.21.4.4.1), σ de requerir/descontinuar 0.30/0.22f'c (C.21.4.4.2) y
+coeficiente de Ash 0.06 (C.21.4.4.3) son valores NSR-10; la empresa puede sustituirlos
+(opts.company) y en ese caso se emite una nota.
 """
 
 from __future__ import annotations
@@ -133,15 +138,17 @@ def eb_spacing_max(b_min_mm: float, db_long_mm: float, hx_mm: float,
     """Separación máxima de estribos del EB especial según el nivel.
 
     DES (C.21.9.6.4c → C.21.6.4.3): s ≤ min(b/3, 6·db, s0), s0 = 100 + (350 − hx)/3 ∈ [100, 150]
-    (b/3 de C.21.9.6.4c — verificar texto NSR-10 vs b/4).
-    DMO (C.21.3.5.6 por analogía — verificar texto NSR-10): s ≤ min(8·db, 16·dbe, b/2, 150).
+    (C.21.9.6.4c reemplaza el b/4 de C.21.6.4.3(a) por b/3).
+    DMO (C.21.4.4.3 → C.21.3.5.6(a)-(d)): s ≤ min(8·db, 16·dbe, (c), 150), con el límite (c) igual
+    a b/2 pero sin necesidad de tomarlo menor que 150 mm: (c) = max(b/2, 150).
     """
     if model == "C.21.3.5.6":
         dbe = db_hoop_mm if db_hoop_mm is not None else 9.5
-        val = min(8.0 * db_long_mm, 16.0 * dbe, b_min_mm / 2.0, 150.0)
-        return Calc(val, "mm", "C.21.3.5.6 (DMO, verificar texto NSR-10)",
-                    f"s ≤ min(8db = {8 * db_long_mm:.0f}, 16dbe = {16 * dbe:.0f}, b/2 = {b_min_mm / 2:.0f}, 150) "
-                    f"= {val:.0f} mm")
+        lim_c = max(b_min_mm / 2.0, 150.0)
+        val = min(8.0 * db_long_mm, 16.0 * dbe, lim_c, 150.0)
+        return Calc(val, "mm", "C.21.4.4.3 → C.21.3.5.6(a)-(d)",
+                    f"s ≤ min(8db = {8 * db_long_mm:.0f}, 16dbe = {16 * dbe:.0f}, "
+                    f"max(b/2 = {b_min_mm / 2:.0f}, 150) = {lim_c:.0f}, 150) = {val:.0f} mm")
     s0 = s0_mm(hx_mm)
     val = min(b_min_mm / 3.0, 6.0 * db_long_mm, s0)
     return Calc(val, "mm", "C.21.9.6.4(c), C.21.6.4.3",
@@ -150,7 +157,8 @@ def eb_spacing_max(b_min_mm: float, db_long_mm: float, hx_mm: float,
 
 
 def ash_required(coef: float, s_mm: float, bc_mm: float, fc_MPa: float, fyt_MPa: float) -> Calc:
-    """C.21.6.4.4 ec. C.21-5: Ash = coef·s·bc·f'c/fyt (C.21-4 no se exige, C.21.9.6.4c)."""
+    """Ash = coef·s·bc·f'c/fyt. DES: C.21-8 con 0.09 (C.21-7 no se exige, C.21.9.6.4c);
+    DMO: C.21-3 con 0.06 (C.21-2 no se exige, C.21.4.4.3)."""
     val = coef * s_mm * bc_mm * fc_MPa / fyt_MPa
     return Calc(val, "mm²", "C.21.9.6.4(c), C.21.6.4.4",
                 f"Ash = {coef}·s·bc·f'c/fyt = {coef}·{s_mm:.0f}·{bc_mm:.0f}·{fc_MPa:.0f}/{fyt_MPa:.0f} = {val:.0f} mm²")

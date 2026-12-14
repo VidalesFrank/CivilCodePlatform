@@ -43,9 +43,9 @@
 ### 1.3 Capacidad de disipación
 | | DES | DMO | DMI |
 |---|---|---|---|
-| δu/hw mínimo (c_lim) | 0.007 (C.21.9.6.2) | 0.0035 **[EMPRESA]** | sin rama propia → usa DES **[BUG-ARCO]** |
-| σ límite EB (requiere / descontinuar) | 0.20 f'c / 0.15 f'c (C.21.9.6.3) | 0.30 f'c / 0.22 f'c **[VERIFICAR]** | → DES |
-| Ash (coef. de C.21-5) | 0.09 | 0.06 **[VERIFICAR]** | → DES |
+| δu/hw mínimo (c_lim) | 0.007 (C.21.9.6.2) | 0.0035 (NSR-10 C.21.4.4.1) | sin rama propia → usa DES **[BUG-ARCO]** |
+| σ límite EB (requiere / descontinuar) | 0.20 f'c / 0.15 f'c (C.21.9.6.3) | 0.30 f'c / 0.22 f'c (NSR-10 C.21.4.4.2) | → DES |
+| Ash (coef. de la ec. sin Ag/Ach) | 0.09 (C.21-8) | 0.06 (NSR-10 C.21.4.4.3 → C.21-3) | → DES |
 | Cortante, cuantías, DI | sin diferencia | sin diferencia | sin diferencia |
 
 La disipación sale de `proyecto.ParametrosSismicos.NDE` (enum `eDisipasion {DES, DMO, DMI}`,
@@ -336,19 +336,19 @@ C/D = capacidad/demanda (cumple si ≥ `umbral_cd`). "ratio" = relación con lí
 | `W-FLX-RHO` | — **[EMPRESA]** | ρv,req (ETABS) | ρv,col | C/D | ≥ 0.895 | Sí |
 | `W-FLX-DEF` | — **[EMPRESA]** | — | regla de §3.3 | C/D | ≥ 0.895 | Sí |
 | `W-SH-VN` | C.21.9.4.1, C.9.3.4 | Vu = máx\|V2\| | φ(αc√f'c + ρh fy)Acv | C/D | ≥ 0.895 | Sí (αc = 0.17 fijo) |
-| `W-SH-MAX` | C.21.9.4.4 | Vu | φ·0.83√f'c·Acv (segmento) / 0.66 conjunto **[VERIFICAR]** | C/D | ≥ 0.895 | **No** |
+| `W-SH-MAX` | C.21.9.4.4 | Vu | φ·0.83√f'c·Acv (segmento) / 0.66 conjunto (confirmado C.21.9.4.4) | C/D | ≥ 0.895 | **No** |
 | `W-RHO-H` | C.21.9.2.1 / C.14.3.3 | ρh,min (0.0020 / 0.0025) | ρh,col | C/D | ≥ 0.895 | Sí |
 | `W-RHO-V` | C.21.9.2.1 / C.14.3.2 | ρv,min (0.0012 / 0.0025) | ρv,col | C/D | ≥ 0.895 | Solo se muestra |
 | `W-RHO-VH` | C.21.9.4.3 | ρh (si hw/lw ≤ 2) | ρv | ratio ρv/ρh | ≥ 1 | **No** |
-| `W-CURT` | C.21.9.2.2, C.14.3.4 | Vu > 0.17√f'c Acv ó tw > 0.25 m | nº de cortinas | bool | ≥ 2 | **No** |
+| `W-CURT` | C.21.9.2.3, C.14.3.4 | Vu > 0.17√f'c Acv ó tw > 0.25 m | nº de cortinas | bool | ≥ 2 | **No** |
 | `W-SPC` | C.21.9.2.1, C.14.3.5 | s_v, s_h | 450 mm; 3·tw | ratio | ≤ 1 | **No** |
 | `W-EB-DEF` | C.21.9.6.2 | c (combos c_dir) | c_lim = Lw/(600·máx(δu/hw, 0.007)) | ratio c/c_lim | req. si > 1/0.9 | Sí |
 | `W-EB-ESF` | C.21.9.6.3 | σ = P/A + 6M/(tw Lw²) | 0.2 f'c (DES) | ratio σ/0.2f'c | req. si > 1/0.9 | Sí |
 | `W-EB-LH` | C.21.9.6.4(a) | máx(c − 0.1Lw, c/2) | L_EB colocada | C/D | ≥ 0.895 (índice) | Sí |
 | `W-EB-LV` | C.21.9.6.2(b) | máx(Lw, Mu/4Vu) o Σ pisos | LV colocada | C/D | ≥ 0.895 | Sí |
-| `W-EB-ASH` | C.21.9.6.4(c) → C.21.6.4.4 ec. C.21-5 | 0.09·s·bc·f'c/fyt | Ash = A_rama·nº ramas | C/D | ≥ 0.895 | Sí (una dirección) |
+| `W-EB-ASH` | C.21.9.6.4(c) → C.21.6.4.4 ec. C.21-8 | 0.09·s·bc·f'c/fyt | Ash = A_rama·nº ramas | C/D | ≥ 0.895 | Sí (una dirección) |
 | `W-EB-S` | C.21.9.6.4(c) → C.21.6.4.3 | s colocado | s0 (ver §5.2) | ratio | ≤ 1 | Parcial (fórmula DMO) |
-| `W-EB-NOESP` | C.21.9.6.5 | ρ_borde > 2.8/fy | refuerzo transversal, s ≤ 200 mm **[VERIFICAR]** | — | — | Parcial **[EMPRESA]** |
+| `W-EB-NOESP` | C.21.9.6.5 | ρ_borde > 2.8/fy | refuerzo transversal, s ≤ 200 mm (confirmado C.21.9.6.5(a)) | — | — | Parcial **[EMPRESA]** |
 | `W-EB-DEV` | C.21.9.6.4(d) | — | extensión en apoyo ≥ ld | — | — | **No** |
 | `W-ALR` | — **[EMPRESA]** | Pmax/(f'c·Ag) | 0.35 (proyecto) | ratio | ≤ 1 | Sí (protagónicos) |
 | `W-DRIFT` | A.6.4.1 | Δ/h por piso | 0.01 (fisurado /0.7) | ratio | ≤ 1 | Informativo |
@@ -369,12 +369,13 @@ No selecciona refuerzo. Clasifica el EB **colocado** y calcula el Ash requerido:
 **`MuroService.AceroH_EB`** (`:232-284`):
 - `db_l` = **menor** calibre presente en el EB; `db_e` = diámetro del estribo.
 - `s0 = mín(8·db_l, 16·db_e, tw/2, 150 mm)` — es la forma de **columnas DMO** (C.21.3.5.6),
-  **no** la de DES (C.21.6.4.3: mín(b/4, 6·db, s0 = 100 + (350 − hx)/3 ∈ [100,150])) **[BUG-ARCO /
-  VERIFICAR]**.
+  **no** la de DES (C.21.9.6.4(c) → C.21.6.4.3 con b/3: mín(b/3, 6·db, s0 = 100 + (350 − hx)/3 ∈
+  [100,150])) **[BUG-ARCO]**. Tampoco es exactamente la de DMO: C.21.4.4.3 lleva el límite (c) a
+  b/2 pero sin tomarlo menor que 150 mm (ARCO usa tw/2 sin ese piso: conservador).
 - `bc = tw − 0.08`, `hc = L_EB − 0.08` (40 mm por lado a borde exterior del estribo).
 - Si no hay separación y el EB es especial: `hc = L_EB,req − 0.08`, `s = mín(tw/2, 0.15)`.
-- `Ash,req = 0.09·s·hc·f'c/fyt` (DES) ó `0.06·…` (DMO) [m² → ×10⁶ mm²]. Ec. C.21-4 omitida, de
-  acuerdo con C.21.9.6.4(c). Solo se verifica la dirección de las ramas **a través del espesor**
+- `Ash,req = 0.09·s·hc·f'c/fyt` (DES, C.21-8) ó `0.06·…` (DMO, C.21-3) [m² → ×10⁶ mm²]. Ec. con
+  (Ag/Ach − 1) omitida (C.21-7 en DES según C.21.9.6.4(c); C.21-2 en DMO según C.21.4.4.3). Solo se verifica la dirección de las ramas **a través del espesor**
   (bc = hc a lo largo del muro); la dirección perpendicular (bc = tw − 0.08) no se chequea.
 - Ash colocado = `A_estribo · ramas` (o "User" = As equivalente).
 - **Clasificación del EB colocado** (`Form_06_00_PagInfoMuros.vb:1180-1222`): "Especial" si
@@ -391,19 +392,21 @@ No selecciona refuerzo. Clasifica el EB **colocado** y calcula el Ash requerido:
 
 ### 5.2 Reglas que el módulo nuevo debe implementar (normativas)
 - **Malla del alma**: ρv, ρh ≥ mínimos de §3.4; s ≤ 450 mm (y ≤ 3·tw en C.14); 2 cortinas si
-  `Vu > 0.17·λ·√f'c·Acv` (C.21.9.2.2) o tw > 250 mm (C.14.3.4); ρv ≥ ρh si hw/lw ≤ 2 (C.21.9.4.3).
+  `Vu > 0.17·λ·√f'c·Acv` (C.21.9.2.3) o tw > 250 mm (C.14.3.4); ρv ≥ ρh si hw/lw ≤ 2 (C.21.9.4.3).
 - **EB especial** (C.21.9.6.4): longitud horizontal `máx(c − 0.1Lw, c/2)` (+ ala efectiva y 300 mm
   en el alma si hay alas); ρ longitudinal del EB — ARCO documenta ≥ 0.005 (manual
-  `criterios/03_muros.html` §6) pero **no lo verifica** **[VERIFICAR]**; confinamiento según
-  C.21.6.4.2–C.21.6.4.4 excepto ec. C.21-4; hx ≤ 350 mm **[VERIFICAR]**; extensión vertical
+  `criterios/03_muros.html` §6) pero **no lo verifica** (C.21.9.6.4 no fija cuantía mínima del EB:
+  no es requisito NSR-10); confinamiento según C.21.6.4.2–C.21.6.4.4 excepto ec. C.21-7; hx ≤ 350 mm
+  (C.21.6.4.2; en DMO C.21.3.5.8); extensión vertical
   ≥ máx(Lw, Mu/4Vu) (método deformaciones) o hasta σ < 0.15 f'c (método esfuerzos); extensión en el
   apoyo ≥ ld de la barra mayor (C.21.9.6.4(d)); refuerzo horizontal anclado en el núcleo
   confinado (C.21.9.6.4(e)).
 - **EB no especial** (C.21.9.6.5): si ρ_borde > 2.8/fy, ganchos/estribos según C.21.6.4.2 con
-  s ≤ 200 mm; ganchos del horizontal en extremos si `Vu < 0.083 λ√f'c Acv` **[VERIFICAR]**.
-- **Desarrollo y empalmes** (C.21.9.2.3): refuerzo vertical desarrollado para fy; en zonas de
-  fluencia probable ld × 1.25 (traslapos fuera de la zona de articulación o mecánicos tipo 2)
-  **[VERIFICAR]**. ARCO no tiene nada de esto.
+  s ≤ 200 mm; gancho estándar (o estribos en U) del horizontal en extremos **salvo** que
+  `Vu < 0.083 λ√f'c Acv` (C.21.9.6.5(b)).
+- **Desarrollo y empalmes** (C.21.9.2.4): refuerzo desarrollado o empalmado para fy en tracción;
+  donde la fluencia del longitudinal es probable, ld × 1.25 (C.21.9.2.4(c)); empalmes mecánicos y
+  soldados según C.21.1.6 / C.21.1.7 (C.21.9.2.4(d)): tipo 1 y soldados no en la zona de fluencia. ARCO no tiene nada de esto.
 
 ### 5.3 Propuesta de algoritmo `design()` (no existe en ARCO; para revisión del ingeniero)
 1. Espesor fijo (dato). Malla mínima por cortante: elegir (barra, s, cortinas) del catálogo que
@@ -424,8 +427,8 @@ No selecciona refuerzo. Clasifica el EB **colocado** y calcula el Ash requerido:
 | E1 | Umbral único C/D | 0.895 (≡ 0.90 a 2 decimales) | `Funciones_00_Varias.vb:28` |
 | E2 | Tolerancia en c_lim | requiere si c > c_lim/0.9 | `Opt_Factor_CLim`; `Form_06_00_PagInfoMuros.vb:1060, 1096` |
 | E3 | Tolerancia en σ | requiere si σ > 0.2 f'c / 0.9 | `MuroService.vb:105-109` |
-| E4 | δu/hw mínimo DMO | 0.0035 | `MuroService.vb:77-85` |
-| E5 | σ límite DMO / Ash DMO | 0.30 f'c (desc. 0.22 f'c) / 0.06 | `MuroService.vb:98-101, 273-275` **[VERIFICAR si es norma]** |
+| E4 | δu/hw mínimo DMO | 0.0035 (es norma: C.21.4.4.1) | `MuroService.vb:77-85` |
+| E5 | σ límite DMO / Ash DMO | 0.30 f'c (desc. 0.22 f'c) / 0.06 | `MuroService.vb:98-101, 273-275` (es norma: C.21.4.4.2, C.21.4.4.3) |
 | E6 | fy malla electrosoldada | 490 MPa | `MuroService.vb:350` |
 | E7 | Factor de flexo definitivo (ρ ETABS + DI ARCO) | regla mín/el que cumple/máx | `MurosResumenService.vb:172-186` |
 | E8 | ALR | 0.20 / 0.25 / **0.35**, editable; solo protagónicos | `MurosFichaService.vb:28-45` |
@@ -512,10 +515,10 @@ Archivos: `apps/worker/src/civilcode_worker/tasks/design_walls.py` (DW),
    correcta es `Vu ≤ φ·0.83√f'c·Acv`.
 5. **Espesor desde `b_m`** (DW:122-123): para una sección de muro ETABS, `b_m` puede ser Lw; no se
    aplica `tw = min(B,H)` como en ARCO.
-6. **Una sola cortina implícita** en `_select_wall_mesh` (ρ = A_b/(s·t)) sin verificar C.21.9.2.2.
+6. **Una sola cortina implícita** en `_select_wall_mesh` (ρ = A_b/(s·t)) sin verificar C.21.9.2.3.
 7. **NC `_checks_muro`** (NC:203-273): usa `rho = steel_area/gross_area` tanto para ρv como para ρh
    (ρh no se puede inferir de la sección transversal); aplica 0.0012 con fy ≥ 420 sin verificar
-   barra ≤ #5; aplica 0.0025 también a DMO **[VERIFICAR]**.
+   barra ≤ #5; aplica 0.0025 también a DMO (correcto: C.21.4.4 → C.21.9.2.1).
 8. `cover_mm` se lee y no se usa (DW:100). Áreas de barra = π·db²/4 (RC:41-43), distintas de la tabla
    NSR-10 de ARCO (p. ej. #4: 126.7 vs 129 mm²) → rompe "igualdad exacta" con fixtures de ARCO.
 9. `phi_Pn_max` (DW:150-155) usa `Ast = ρv·Ag` con ρv de la malla elegida, sin las barras de borde.
@@ -686,42 +689,49 @@ Regla 6 del contrato: DES, DMO y DMI son de primera clase. Implementación únic
 `engine/design/wall/levels.py` (`LevelRules`, una entrada explícita por nivel; ningún otro archivo
 decide "DMI vs resto"). Tests: `tests/design/wall/test_wall_levels.py` (una prueba por fila y nivel +
 punta a punta `design()`/`check()` del mismo muro en los tres niveles).
-"(verificar texto NSR-10)" = valor o artículo no confirmado contra el texto oficial; DMO remite a sus
-disposiciones propias (citadas como C.21.4) antes de C.21.9. Valores configurables marcados con la
-clave de `opts.company`.
+Artículos y valores contrastados con el texto oficial NSR-10, Título C (2026-12-14). DMO: C.21.4.4
+exige a los muros DMO vaciados en sitio **y a sus vigas de acople** todo C.21.9 con cuatro excepciones
+(C.21.4.4.1 δu/hw ≥ 0.0035; C.21.4.4.2 σ 0.30/0.22f'c; C.21.4.4.3 confinamiento del EB según
+C.21.3.5; C.21.4.4.4 no se exige C.21.9.9); por eso las filas "Igual que DES" se citan como
+"C.21.4.4 → C.21.9.x". Los valores normativos DMO que la empresa puede sustituir llevan su clave de
+`opts.company`; si se sustituyen, el chequeo/diseño emite una nota con el valor NSR-10.
+Numeración de ecuaciones NSR-10 (no la de ACI 318): Ash DES C.21-7/C.21-8; Ash DMO C.21-2/C.21-3.
 
 | Requisito | DES | DMO | DMI |
 |---|---|---|---|
-| Flexo-compresión P-M | C.10.2, C.10.3.6, C.9.3.2.2, C.21.9.5 (εcu 0.003, φ(εt), 0.8P₀, aletas efectivas) | Igual que DES vía C.21.4 → C.21.9.5 (verificar texto NSR-10) | C.14.4 → C.10 (mismo núcleo P-M) |
-| ρl, ρt mínimos | C.21.9.2.1: 0.0025 si Vu > 0.083λ√f'c·Acv; si no C.14.3 (0.0012/0.0020 barras ≤ #5 con fy ≥ 420; 0.0015/0.0025 otras) | Igual que DES (C.21.4 → C.21.9.2.1, verificar texto NSR-10) | C.11.9.8–9: si Vu > 0.5φVc ⇒ ρt ≥ 0.0025 y ρl ≥ 0.0025 + 0.5(2.5 − hw/lw)(ρt − 0.0025) ≥ 0.0025 (≤ ρt); si no C.14.3 |
-| ρl ≥ ρt si hw/lw ≤ 2 | C.21.9.4.3 | Igual (verificar texto NSR-10) | No aplica (sustituido por la ec. de C.11.9.9.4) |
-| Número de cortinas | 2 si Vu > 0.17λ√f'c·Acv (C.21.9.2.2) o tw > 250 mm (C.14.3.4) | Igual que DES (verificar texto NSR-10) | 2 solo si tw > 250 mm (C.14.3.4) |
-| Separación del refuerzo distribuido | ≤ min(3tw, 450 mm) (C.21.9.2.1, C.14.3.5) | Igual que DES (verificar texto NSR-10) | sl ≤ min(lw/3, 3h, 450); st ≤ min(lw/5, 3h, 450) (C.11.9.9.3/5, C.14.3.5) |
-| Resistencia a cortante Vn | Acv(αc λ√f'c + ρt fy), αc 0.25 (hw/lw ≤ 1.5) → 0.17 (≥ 2), hw total; segmentos: mayor hw/lw (C.21.9.4.1-2) | Igual que DES (verificar texto NSR-10) | Vc + Vs con d = 0.8lw: 0.17λ√f'c·h·d + ρt fy h d (C.11.9.4, C.11.9.5, C.11.9.9) |
-| Topes de cortante | 0.83√f'c·Acv por segmento; 0.66√f'c·ΣAcv pilas con fuerza común (C.21.9.4.4) | Igual que DES (verificar texto NSR-10) | 0.83√f'c·h·d (C.11.9.3); sin tope de grupo |
-| φ cortante | 0.60 si Vn < V(Mn) (C.9.3.4a), si no 0.75 | 0.60 (verificar alcance de C.9.3.4 en DMO; `wall_dmo_phi_060`) | 0.75 (C.9.3.2.3) |
-| EB especial — método de deformaciones | c ≥ lw/(600·max(δu/hw, 0.007)) (C.21.9.6.2) | δu/hw mínimo 0.0035 [EMPRESA] (verificar texto NSR-10; `wall_dmo_drift_min`) | No aplica (sin EB especiales) |
-| EB especial — método de esfuerzos | σ > 0.20f'c; descontinuar si σ < 0.15f'c (C.21.9.6.3) | σ > 0.30f'c; descontinuar si σ < 0.22f'c (verificar texto NSR-10; `wall_dmo_sigma_require/_discontinue`) | No aplica |
-| Longitud horizontal del EB | max(c − 0.1lw, c/2); con aleta ≥ tf + 300 mm (C.21.9.6.4a-b) | Igual que DES (verificar texto NSR-10) | No aplica |
-| Ash (dos direcciones) | 0.09·s·bc·f'c/fyt, sin ec. C.21-4 (C.21.9.6.4c, C.21.6.4.4) | 0.06·s·bc·f'c/fyt (verificar texto NSR-10; `wall_dmo_ash_coef`) | No aplica |
-| Separación de estribos del EB | min(b/3, 6db, s0), s0 = 100 + (350 − hx)/3 ∈ [100, 150] (C.21.9.6.4c → C.21.6.4.3; b/3 vs b/4: verificar texto NSR-10) | min(8db, 16dbe, b/2, 150 mm) por analogía con C.21.3.5.6 (verificar texto NSR-10) | No aplica |
-| hx entre ramas | ≤ 350 mm (C.21.6.4.2) | ≤ 350 mm (verificar texto NSR-10) | No aplica |
-| Extensión vertical del EB | ≥ max(lw, Mu/4Vu) desde la sección crítica (C.21.9.6.2b); por esfuerzos hasta σ < 0.15f'c | Igual con σ < 0.22f'c (verificar texto NSR-10) | No aplica |
-| Extensión del confinamiento en el apoyo | ld de la barra mayor; 300 mm en zapata/losa (C.21.9.6.4d) | Igual (verificar texto NSR-10) | No aplica |
-| Anclaje del horizontal en el núcleo del EB | Desarrollar fy dentro del núcleo: ld recto o ldh con gancho (C.21.9.6.4e, C.12.2/C.12.5) | Igual (verificar texto NSR-10) | No aplica |
-| Borde no especial | ρ_borde > 2.8/fy ⇒ estribos (C.21.6.4.2) con s ≤ 200 mm (C.21.9.6.5a) | Igual (verificar texto NSR-10) | ρ_borde > 0.01 ⇒ estribos C.7.10, s ≤ min(16db, 48dbe, tw) (C.14.3.6) |
-| Gancho del horizontal en extremos sin EB | Si Vu ≥ 0.083λ√f'c·Acv (C.21.9.6.5b) | Igual (verificar texto NSR-10) | No se exige |
-| Zona de fluencia probable (empalmes) | Desde la sección crítica hasta max(lw, Mu/4Vu) (C.21.9.2.3c; altura: verificar texto NSR-10) | Igual (verificar texto NSR-10) | No aplica |
-| Traslapo del vertical del alma y del borde | Clase B: 1.3·(1.25·ld) en zona de fluencia, 1.3·ld fuera (C.21.9.2.3c, C.12.15.1, C.12.2.2) — `W-SPL-V`, `W-SPL-EB` | Igual con factor 1.25 (verificar texto NSR-10; `wall_dmo_ld_factor`) | 1.3·ld en toda la altura (C.14.3, C.12.15.1) |
+| Flexo-compresión P-M | C.10.2, C.10.3.6, C.9.3.2.2, C.21.9.5 (εcu 0.003, φ(εt), 0.8P₀, aletas efectivas) | Igual que DES (C.21.4.4 → C.21.9.5) | C.14.4 → C.10 (mismo núcleo P-M) |
+| ρl, ρt mínimos | C.21.9.2.1: 0.0025 si Vu > 0.083λ√f'c·Acv; si no C.14.3 (0.0012/0.0020 barras ≤ #5 con fy ≥ 420; 0.0015/0.0025 otras) | Igual que DES (C.21.4.4 → C.21.9.2.1) | C.11.9.8–9: si Vu > 0.5φVc ⇒ ρt ≥ 0.0025 y ρl ≥ 0.0025 + 0.5(2.5 − hw/lw)(ρt − 0.0025) ≥ 0.0025 (≤ ρt); si no C.14.3 |
+| ρl ≥ ρt si hw/lw ≤ 2 | C.21.9.4.3 | Igual (C.21.4.4 → C.21.9.4.3) | No aplica (sustituido por la ec. de C.11.9.9.4) |
+| Número de cortinas | 2 si Vu > 0.17λ√f'c·Acv (C.21.9.2.3) o tw > 250 mm (C.14.3.4) | Igual que DES (C.21.4.4 → C.21.9.2.3) | 2 solo si tw > 250 mm (C.14.3.4) |
+| Separación del refuerzo distribuido | ≤ min(3tw, 450 mm) (C.21.9.2.1, C.14.3.5) | Igual que DES (C.21.4.4 → C.21.9.2.1) | sl ≤ min(lw/3, 3h, 450); st ≤ min(lw/5, 3h, 450) (C.11.9.9.3/5, C.14.3.5) |
+| Resistencia a cortante Vn | Acv(αc λ√f'c + ρt fy), αc 0.25 (hw/lw ≤ 1.5) → 0.17 (≥ 2), hw total; segmentos: mayor hw/lw (C.21.9.4.1-2) | Igual que DES (C.21.4.4 → C.21.9.4.1-2) | Vc + Vs con d = 0.8lw: 0.17λ√f'c·h·d + ρt fy h d (C.11.9.4, C.11.9.5, C.11.9.9) |
+| Topes de cortante | 0.83√f'c·Acv por segmento; 0.66√f'c·ΣAcv pilas con fuerza común (C.21.9.4.4) | Igual que DES (C.21.4.4 → C.21.9.4.4) | 0.83√f'c·h·d (C.11.9.3); sin tope de grupo |
+| φ cortante | 0.60 si Vn < V(Mn) (C.9.3.4a), si no 0.75 | Igual que DES — C.9.3.4 rige estructuras DMO y DES (no es opcional) | 0.75 (C.9.3.2.3) |
+| EB especial — método de deformaciones | c ≥ lw/(600·max(δu/hw, 0.007)) (C.21.9.6.2) | δu/hw mínimo 0.0035 (C.21.4.4.1; `wall_dmo_drift_min`) | No aplica (sin EB especiales) |
+| EB especial — método de esfuerzos | σ > 0.20f'c; descontinuar si σ < 0.15f'c (C.21.9.6.3) | σ > 0.30f'c; descontinuar si σ < 0.22f'c (C.21.4.4.2; `wall_dmo_sigma_require/_discontinue`) | No aplica |
+| Longitud horizontal del EB | max(c − 0.1lw, c/2); con aleta ≥ tf + 300 mm (C.21.9.6.4a-b) | Igual que DES (C.21.4.4 → C.21.9.6.4a-b) | No aplica |
+| Ash (dos direcciones) | 0.09·s·bc·f'c/fyt (C.21-8), sin ec. C.21-7 (C.21.9.6.4c → C.21.6.4.4(b)) | 0.06·s·bc·f'c/fyt (C.21-3), sin ec. C.21-2 (C.21.4.4.3 → C.21.3.5.7; `wall_dmo_ash_coef`) | No aplica |
+| Separación de estribos del EB | min(b/3, 6db, s0), s0 = 100 + (350 − hx)/3 ∈ [100, 150] (C.21.9.6.4c sustituye el b/4 de C.21.6.4.3(a) por b/3) | min(8db, 16dbe, max(b/2, 150), 150 mm) = min(8db, 16dbe, 150 mm) (C.21.4.4.3 → C.21.3.5.6(a)-(d): el límite (c) es b/2 sin necesidad de tomarlo menor de 150 mm) | No aplica |
+| hx entre ramas | ≤ 350 mm (C.21.9.6.4c → C.21.6.4.2) | ≤ 350 mm (C.21.4.4.3 → C.21.3.5.8) | No aplica |
+| Extensión vertical del EB | ≥ max(lw, Mu/4Vu) desde la sección crítica (C.21.9.6.2b); por esfuerzos hasta σ < 0.15f'c | Igual con σ < 0.22f'c (C.21.4.4.2) | No aplica |
+| Extensión del confinamiento en el apoyo | ld de la barra mayor; 300 mm en zapata/losa (C.21.9.6.4d) | Igual (C.21.4.4 → C.21.9.6.4d) | No aplica |
+| Anclaje del horizontal en el núcleo del EB | Desarrollar fy dentro del núcleo: ld recto o ldh con gancho (C.21.9.6.4e, C.12.2/C.12.5) | Igual (C.21.4.4 → C.21.9.6.4e) | No aplica |
+| Borde no especial | ρ_borde > 2.8/fy ⇒ estribos (C.21.6.4.2, C.21.9.6.4a) con s ≤ 200 mm (C.21.9.6.5a) | Igual (C.21.4.4 → C.21.9.6.5a) | ρ_borde > 0.01 ⇒ estribos C.7.10, s ≤ min(16db, 48dbe, tw) (C.14.3.6) |
+| Gancho del horizontal en extremos sin EB | Si Vu ≥ 0.083λ√f'c·Acv (C.21.9.6.5b) | Igual (C.21.4.4 → C.21.9.6.5b) | No se exige |
+| Zona de fluencia probable (empalmes) | Desde la sección crítica hasta max(lw, Mu/4Vu) (C.21.9.2.4c) *(pendiente: C.21.9.2.4(c) no fija la altura de la zona donde la fluencia es probable; se adopta la de C.21.9.6.2(b) como criterio CivilCode)* | Igual (mismo pendiente) | No aplica |
+| Traslapo del vertical del alma y del borde | Clase B: 1.3·(1.25·ld) en zona de fluencia, 1.3·ld fuera (C.21.9.2.4c, C.12.15.1, C.12.2.2) — `W-SPL-V`, `W-SPL-EB` | Igual con factor 1.25 (C.21.4.4 → C.21.9.2.4c; `wall_dmo_ld_factor`) | 1.3·ld en toda la altura (C.14.3, C.12.15.1) |
 | Traslapo del horizontal | 1.3·ld con ψt = 1.3 (barra superior), sin factor 1.25 (C.12.15.1, C.12.2.4) — `W-SPL-H` | Igual | Igual |
-| Empalmes mecánicos / soldados del vertical | Tipo 1 y soldados prohibidos en la zona de fluencia (C.21.1.6.1, C.21.1.7.1); tipo 2 en cualquier sitio — `W-SPL-MECH` | Igual (verificar texto NSR-10; `wall_dmo_mech_t1_in_yield_zone`) | Sin restricción de ubicación; desarrollar 1.25fy (C.12.14.3) |
+| Empalmes mecánicos / soldados del vertical | Tipo 1 y soldados prohibidos en la zona de fluencia (C.21.9.2.4d → C.21.1.6.2, C.21.1.7.1); tipo 2 en cualquier sitio — `W-SPL-MECH` | Igual (C.21.4.4 → C.21.9.2.4d; `wall_dmo_mech_t1_in_yield_zone`) | Sin restricción de ubicación; desarrollar 1.25fy (C.12.14.3) |
 | ALR | ≤ 0.35 [EMPRESA] (`wall_alr_limit`), ratio | Igual | Igual |
-| Vigas de acople | C.21.9.7 — fuera de alcance v0.1 | (verificar texto NSR-10) — fuera de alcance | No aplica (vigas C.10/C.11) |
+| Vigas de acople | C.21.9.7 — fuera de alcance v0.1 | C.21.9.7 (C.21.4.4 incluye las vigas de acople de muros DMO) — fuera de alcance | No aplica (vigas C.10/C.11) |
 
 **Diferencias de un mismo muro entre niveles** (test de punta a punta; tw 250, lw 4000, hw 30 m,
 P 2000, Vu 1000, M ±3000 kN·m, σ = 6.5 MPa): DES requiere EB especial (6.5 > 5.6 MPa) y usa 2
-cortinas #3@225 con φVn/Vu = 1.470; DMO usa la misma malla pero no requiere EB (6.5 < 8.4 MPa) y
-emite aviso "verificar"; DMI usa C.11.9 (Vc = 719.6 kN con d = 0.8lw), 1 cortina #4@200, sin
+cortinas #3@225 con φVn/Vu = 1.470; DMO usa la misma malla pero no requiere EB (6.5 < 8.4 MPa); DMI usa C.11.9 (Vc = 719.6 kN con d = 0.8lw), 1 cortina #4@200, sin
 chequeos de EB ni de gancho.
+
+Pendientes de la matriz (no implementados): C.21.9.2.2 permite usar las cuantías de C.14.3 en
+edificaciones del Grupo de Uso I de hasta tres pisos destinadas solo a vivienda (DES y DMO; depende
+de A.2.5.1, Título A no disponible); C.21.4.1-3 (muros DMO prefabricados) fuera de alcance.
 
 Empalmes (`wall/splices.py`): `SpliceDetail` por piso (tipo de empalme del vertical, traslapos colocados, fracción empalmada); `design()` propone traslapos clase B redondeados a 50 mm según la zona; `check()` sin `SpliceDetail` emite aviso con las longitudes requeridas. Tests: `tests/design/wall/test_wall_splices.py`.

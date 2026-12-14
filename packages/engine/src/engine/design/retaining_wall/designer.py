@@ -123,7 +123,7 @@ def _trace(m: WallModel, cases: list[StabilityCase], rules: WallRules) -> list[T
                     f"H virtual = {m.H:.3f} m")]
     s = inp.seismic
     if _seismic_active(inp) and s is not None:
-        tr.append(TraceStep("Mononobe-Okabe", "H.6 (verificar)",
+        tr.append(TraceStep("Mononobe-Okabe", "H.6.8 (método de reconocida aceptación), H.5.2.5",
                             f"ψ = atan(kh/(1 − kv)) = atan({s.kh}/(1 − {s.kv})); KAE con δ = {co.delta_deg:.1f}°, "
                             f"β = {inp.backfill.beta_deg:.1f}°",
                             f"KAE = {m.kae:.4f}; ΔK = (1 − kv)·KAE − K = {m.dK():.4f}; ΔPae a "

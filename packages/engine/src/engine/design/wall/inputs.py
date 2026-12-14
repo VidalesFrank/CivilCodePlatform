@@ -235,7 +235,7 @@ class BoundaryElement:
 
 class SpliceType(StrEnum):
     LAP = "lap"  # traslapo a tracción (C.12.15)
-    MECHANICAL_T1 = "mechanical_t1"  # empalme mecánico tipo 1 (C.21.1.6.1)
+    MECHANICAL_T1 = "mechanical_t1"  # empalme mecánico tipo 1 (C.21.1.6.1(a); ubicación C.21.1.6.2)
     MECHANICAL_T2 = "mechanical_t2"  # empalme mecánico tipo 2 (desarrolla fu de la barra)
     WELDED = "welded"  # empalme soldado (C.21.1.7)
 

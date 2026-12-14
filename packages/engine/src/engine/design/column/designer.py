@@ -133,7 +133,8 @@ def evaluate(inp: ColumnInput, reinf: ColumnReinforcement, demands: DemandSet, o
     checks += sh.checks
     trace += sh.trace
     if rules(dis).capacity == "mn_or_amplified_e" and inp.shear_amplified_e_v2_kN is None:
-        warnings.append("DMO: sin cortante con E amplificado (C.21.3.3(b)); Ve se tomó de Mn (opción (a), conservador)")
+        warnings.append("DMO: sin cortante de las combinaciones con 2.0·E (C.21.3.3(b)); "
+                        "Ve se tomó de Mn (opción (a), conservador)")
 
     conf = confinement_checks(geom, mat, lb, tb, inp.transverse_type, dis, cover, cc)
     checks += conf.checks
@@ -309,9 +310,7 @@ def _design_transverse(inp: ColumnInput, lb: LongitudinalBars, demands: DemandSe
                     lim_lo[f"Ve {ss.axis} en lo"] = s_need(cap.Ve_kN, 0.0 if cap.vc_zero_lo else Vc_n, True)
                     lim_mid[f"Ve {ss.axis} fuera de lo"] = s_need(cap.Ve_kN, Vc_n, True)
                 # C.11.4.5.1/3 con el Vs requerido (φ = 0.60 si la regla C.9.3.4 puede aplicar: conservador)
-                rule060 = rules(dis).phi_060
-                phi_c = 0.60 if (rule060 == "yes" or (rule060 == "option" and company.get("phi_shear_060_dmo"))) \
-                    else 0.75
+                phi_c = 0.60 if rules(dis).phi_060 == "yes" else 0.75
                 terms = [(vu_of(d, ss.axis), vc_with_axial(ss.bw_mm, ss.d_mm, geom.Ag_mm2, d.P, mat).value) for d in ds]
                 if cap.applies:
                     terms.append((cap.Ve_kN, 0.0 if cap.vc_zero_lo else
@@ -321,6 +320,8 @@ def _design_transverse(inp: ColumnInput, lb: LongitudinalBars, demands: DemandSe
                 lim_mid[f"{smx.clause} ({ss.axis})"] = smx.value
             s_mid = _floor_step(min(lim_mid.values()), step)
             s_lo = _floor_step(min(min(lim_lo.values()), s_mid), step)
+            if rules(dis).s_mid_rule == "dmo":  # C.21.3.5.11: fuera de lo s ≤ 2·s(lo)
+                s_mid = min(s_mid, _floor_step(s_mid_max(geom, dis, lb.db_min_mm, tie, s_lo).value, step))
             if spiral or lo is None:
                 s_mid = s_lo  # espiral de paso constante / sin zona confinada (DMI): separación única
             gov_lo = min(lim_lo, key=lambda k: lim_lo[k])
@@ -372,13 +373,15 @@ class ColumnModule:
                 "revise dimensiones o calibres permitidos")
 
         tried = 0
-        splice_fallback: DesignResult | None = None
-        for cand in cands:
+
+        def attempt(cand: _Candidate) -> DesignResult | None:
+            """Diseña con el candidato; None si no cumple P-M / C/D o columna fuerte–viga débil."""
+            nonlocal tried
             lb = cand.lb
             tie = bar(f"#{tie_bar_min(lb)}")
             sec = build_section(geom, lb, tie, cover, inp.transverse_type)
             if Pu_max > 0 and _phi_pn_max(inp, cand.As, sec.Ag_mm2) / Pu_max < umbral:
-                continue
+                return None
             tried += 1
             coarse = BiaxialEvaluator(sec, mat, n_angles=24, n=30)
             g = governing_pm(coarse, points, stop_below=0.85 * umbral)
@@ -386,30 +389,65 @@ class ColumnModule:
                 if g is not None:  # el punto crítico primero para el siguiente candidato
                     points.remove(g.point)
                     points.insert(0, g.point)
-                continue
+                return None
             full = BiaxialEvaluator(sec, mat)
             g = governing_pm(full, points, stop_below=umbral)
             if g is None or g.result.cd < umbral:
                 if g is not None:
                     points.remove(g.point)
                     points.insert(0, g.point)
-                continue
+                return None
             trace.append(TraceStep(
                 "Selección del refuerzo longitudinal", "C.10.2, C.10.9",
                 f"{len(cands)} armados candidatos ordenados por Ast; {tried} evaluados a P-M; "
-                f"primero que cumple: {lb.describe(geom.shape)} (Ast = {cand.As:.0f} mm², ρ = {cand.As / geom.Ag_mm2:.4f})",
+                f"elegido: {lb.describe(geom.shape)} (Ast = {cand.As:.0f} mm², ρ = {cand.As / geom.Ag_mm2:.4f})",
                 f"C/D P-M = {g.result.cd:.3f} ({g.point.combo}, {g.point.station})"))
             tb = _design_transverse(inp, lb, demands, opts, trace)
             res = evaluate(inp, ColumnReinforcement(lb, tb), demands, opts, extra_trace=trace)
             trace.pop()
             trace.pop()
             if not all(c.passes for c in res.checks if c.id.startswith(("col.pm", "col.scwb"))):
-                continue  # P-M (estribo definitivo) o columna fuerte–viga débil: siguiente candidato
-            if all(c.passes for c in res.checks if c.id == "col.splice.fit"):
-                return res
+                return None  # P-M (estribo definitivo) o columna fuerte–viga débil
+            return res
+
+        def splice_ok(res: DesignResult) -> bool:
+            return all(c.passes for c in res.checks if c.id == "col.splice.fit")
+
+        # Fase 1: el armado de MENOR Ast que cumple (búsqueda ordenada por Ast).
+        best: tuple[_Candidate, DesignResult] | None = None
+        splice_fallback: DesignResult | None = None
+        for cand in cands:
+            res = attempt(cand)
+            if res is None:
+                continue
+            if splice_ok(res):
+                best = (cand, res)
+                break
             # cumple P-M pero el traslapo no cabe: se guarda y se busca un calibre menor
             if splice_fallback is None:
                 splice_fallback = res
+
+        if best is not None:
+            # Fase 2 [EMPRESA] preferencia «más barras delgadas»: entre los candidatos con
+            # Ast ≤ Ast_min·(1 + tol), el de menor calibre que también cumpla.
+            pref = str(opts.company.get("long_bar_preference", "thin"))
+            tol = _company(opts, "long_bar_as_tolerance", 0.05)
+            c0, r0 = best
+            if pref == "thin" and tol > 0:
+                alt = sorted((c for c in cands if c.lb.main.number < c0.lb.main.number
+                              and c.As <= c0.As * (1.0 + tol) + 1e-6),
+                             key=lambda c: (c.lb.main.number, c.As, round(c.imbalance, 6)))
+                for cand in alt:
+                    res = attempt(cand)
+                    if res is not None and splice_ok(res):
+                        w = (f"[EMPRESA] Preferencia de barras delgadas: {cand.lb.describe(geom.shape)} "
+                             f"(Ast {cand.As:.0f} mm²) en lugar del mínimo {c0.lb.describe(geom.shape)} "
+                             f"(Ast {c0.As:.0f} mm², +{(cand.As / c0.As - 1) * 100:.1f} %; tolerancia {tol:.0%})")
+                        return replace(res, trace=(*res.trace, TraceStep(
+                            "Preferencia de armado", "[EMPRESA] long_bar_preference = thin", w,
+                            cand.lb.describe(geom.shape))))
+            return r0
+
         if splice_fallback is not None:
             w = ("Ningún armado más económico permite traslapo clase B en la zona permitida: "
                  "usar empalmes mecánicos tipo 2 (C.21.1.6) o revisar la luz libre")

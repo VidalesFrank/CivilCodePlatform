@@ -14,7 +14,7 @@ AVAIL = 800 - 75 - 19.1 - 19.1  # h − rec − db,x − db,y = 686.8 mm
 @pytest.mark.parametrize(("level", "need", "clause"), [
     # ldh(#7) = 0.24·420/√21·22.2·0.7 = 341.8 mm (gancho, C.21.12.2.1)
     (DES, 341.8, "C.21.12.2.1"),
-    (DMO, 341.8, "verificar"),
+    (DMO, 341.8, "[EMPRESA]"),  # C.21.12 rige solo DES (C.21.12.1.1): criterio conservador rotulado
     # DMI sin tracción: ldc = max(0.24·420/√21, 0.043·420)·22.2 = 21.996·22.2 = 488.3 mm
     (DMI, 488.3, "C.15.8.2"),
 ])
@@ -39,7 +39,7 @@ def test_k2_refuerzo_superior_con_levantamiento():
     assert lv.top_steel_min(DES, False, 2600, 800, 0.0, 420, "x") == []
 
 
-@pytest.mark.parametrize(("level", "tag"), [(DES, "C.21.12.4.2"), (DMO, "verificar"), (DMI, "tracción calculada")])
+@pytest.mark.parametrize(("level", "tag"), [(DES, "C.21.12.4.2"), (DMO, "[EMPRESA]"), (DMI, "tracción calculada")])
 def test_k3_anclaje_del_pilote_a_traccion(level, tag):
     # ldh(#6) = 0.24·420/√21·19.1 = 420.1 mm; disponible h − rec. sup = 800 − 50 = 750 ⇒ 1.785
     c = lv.pile_anchorage(level, bar("#6"), M21, 750.0, tension=True, hooked=True, type_name="P")
@@ -56,5 +56,5 @@ def test_k3_compresion_usa_ldc():
 
 def test_k4_vigas_de_amarre_por_nivel():
     assert "C.21.12.3" in lv.tie_beam_note(DES)
-    assert "verificar" in lv.tie_beam_note(DMO)
+    assert "C.15.13" in lv.tie_beam_note(DMO) and "solo DES" in lv.tie_beam_note(DMO)
     assert "C.15.13" in lv.tie_beam_note(DMI)

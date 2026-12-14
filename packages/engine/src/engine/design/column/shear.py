@@ -14,10 +14,11 @@ Verificaciones:
       máximo en el rango de Pu de las combinaciones), limitado por los Mpr de las vigas del
       nudo si se entregan; Ve ≥ Vu del análisis. En lo, Vc = 0 si Ve sísmico ≥ ½ del total y
       Pu < Ag·f'c/20 (C.21.6.5.2).
-    DMO (C.21.3.3): φVn ≥ menor de (a) (Mn,sup + Mn,inf)/ln y (b) el cortante con E
-      amplificado entregado por el usuario.
+    DMO (C.21.3.3): φVn ≥ menor de (a) (Mn,sup + Mn,inf)/ln y (b) el cortante máximo de las
+      combinaciones con E tomado como 2.0·E (C.21.3.3(b)), entregado por el usuario.
+    DMI: solo cortante del análisis.
 - φ = 0.60 (C.9.3.4(a)) cuando Vn < cortante asociado a Mn ((Mn,sup + Mn,inf)/ln, fy, φ = 1),
-  en combinaciones sísmicas de estructuras DES (DMO opcional, `company["phi_shear_060_dmo"]`).
+  en combinaciones sísmicas de estructuras DES y DMO (C.9.3.4 rige ambas); DMI no.
 """
 
 from __future__ import annotations
@@ -162,7 +163,7 @@ def capacity_shear(inp: ColumnInput, sec: Section, axis: str, demands: Sequence[
             vb = max(vb, inp.shear_amplified_e_v3_kN)
         Ve = min(V_Mn, vb) if vb is not None else V_Mn
         eq = (f"Mn(fy, φ=1, Pu∈[{P_lo:.0f}, {P_hi:.0f}] kN) = {Mn:.1f} kN·m; (a) 2·Mn/ln = {V_Mn:.1f} kN; "
-              f"(b) E amplificado = {'—' if vb is None else f'{vb:.1f}'} kN ⇒ Ve = {Ve:.1f} kN")
+              f"(b) combinaciones con 2.0·E = {'—' if vb is None else f'{vb:.1f}'} kN ⇒ Ve = {Ve:.1f} kN")
         return CapacityShear(axis, True, Mn, Mn, Mn, V_Mn, Vu_max, Ve, V_Mn, False, P_lo, R.capacity_clause, eq)
     return CapacityShear(axis, False, Mn, Mn, Mn, V_Mn, Vu_max, 0.0, V_Mn, False, P_lo, "", "")
 
@@ -178,7 +179,7 @@ def phi_for(Vn_kN: float, cap: CapacityShear, seismic: bool, dissipation: Dissip
             company: dict[str, object]) -> float:
     """C.9.3.4(a): 0.60 si Vn < cortante asociado a Mn (estructuras con capacidad sísmica)."""
     rule = rules(dissipation).phi_060
-    applies = rule == "yes" or (rule == "option" and bool(company.get("phi_shear_060_dmo", False)))
+    applies = rule == "yes"
     if seismic and applies and Vn_kN < cap.V_Mn_kN:
         return PHI_SHEAR_SEISMIC
     return PHI_SHEAR

@@ -39,12 +39,12 @@ def column_anchorage(level: Dissipation | str, col_bar: Bar | None, mat: Materia
         clause, desc = "C.21.12.2.1, C.12.5", "DES: barras de columna desarrolladas a tracción en el dado (gancho 90°)"
     elif lv == Dissipation.DMO:
         c = ldh(col_bar, mat, side_cover_ok=True)
-        clause = "C.21.12.2.1, C.12.5 (verificar alcance en DMO)"
+        clause = "[EMPRESA] criterio de C.21.12.2.1 (rige solo DES, C.21.12.1.1), C.12.5"
         desc = "DMO: barras de columna desarrolladas a tracción en el dado (criterio conservador)"
     else:
         if column_tension:
             c = ldh(col_bar, mat, side_cover_ok=True)
-            clause, desc = "C.15.8.1.3, C.12.5", "DMI: barras de columna a tracción por levantamiento"
+            clause, desc = "C.15.8.1.2(b), C.12.5", "DMI: barras de columna a tracción por levantamiento"
         else:
             c = ldc(col_bar, mat)
             clause, desc = "C.15.8.2, C.12.3.2", "DMI: barras de columna desarrolladas a compresión en el dado"
@@ -67,7 +67,7 @@ def top_steel_min(level: Dissipation | str, uplift: bool, b_mm: float, h_mm: flo
                           f"DES: refuerzo superior mínimo con levantamiento ({direction})", As_top, req, unit="mm²",
                           equation=f"As,sup ≥ ρt·b·h = {rho_temperature(fy):.4f}·{b_mm:.0f}·{h_mm:.0f} = {req:.0f} mm²")]
     if lv == Dissipation.DMO:
-        return []  # solo la flexión calculada (C.15.4.1); C.21.12.2.4 no exigido (verificar texto NSR-10)
+        return []  # solo la flexión calculada (C.15.4.1); C.21.12.2.4 rige solo DES (C.21.12.1.1)
     return []  # DMI: solo la flexión calculada
 
 
@@ -82,7 +82,7 @@ def pile_anchorage(level: Dissipation | str, pile_bar: Bar, mat: Materials, avai
         if lv == Dissipation.DES:
             clause = "C.21.12.4.2, C.12.5/C.12.2"
         elif lv == Dissipation.DMO:
-            clause = "C.21.12.4.2 (verificar alcance en DMO), C.12.5/C.12.2"
+            clause = "[EMPRESA] criterio de C.21.12.4.2 (rige solo DES, C.21.12.1.1), C.12.5/C.12.2"
         else:
             clause = "C.12.5/C.12.2 (tracción calculada)"
         desc = f"Anclaje a tracción del refuerzo del pilote {type_name} en el dado ({lv})"
@@ -102,5 +102,7 @@ def tie_beam_note(level: Dissipation | str) -> str:
     if lv == Dissipation.DES:
         return "DES: los dados deben amarrarse con vigas de cimentación en dos direcciones (C.21.12.3) — módulo grade_beam"
     if lv == Dissipation.DMO:
-        return "DMO: vigas de amarre entre dados (C.21.12.3, verificar alcance en DMO; C.15.13) — módulo grade_beam"
-    return "DMI: vigas de amarre según C.15.13 (verificar si aplica) — módulo grade_beam"
+        return ("DMO: vigas de amarre entre dados según C.15.13 (C.21.12.3 rige solo DES; fuerza por A.3.6.4.2, "
+                "pendiente: Título A) — módulo grade_beam")
+    return ("DMI: vigas de amarre según C.15.13 (C.15.13.3.1 contempla DMI; exigencia según A.3.6.4.2, "
+            "pendiente: Título A) — módulo grade_beam")
