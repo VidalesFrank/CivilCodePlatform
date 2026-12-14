@@ -1,0 +1,86 @@
+# Metodologías de diseño — extraídas de ARCO
+
+Extracción realizada el 2026-12-14 por 7 agentes en paralelo, leyendo ARCO
+(`04_ARCO/ARCO_Programa`, VB.NET, solo lectura) y comparando con CivilCode.
+Todas siguen el [contrato de módulos de diseño](../design-module-contract.md).
+
+| Doc | Elementos | Módulo propuesto |
+|---|---|---|
+| [00_bases_comunes](./00_bases_comunes.md) | Barras, materiales, φ, ld/ganchos/traslapos, combinaciones, convenciones | `engine.design.common` |
+| [01_vigas](./01_vigas.md) | Vigas + columna fuerte / viga débil | `engine.design.beam` |
+| [02_columnas](./02_columnas.md) | Columnas + análisis de sección / diagramas P-M | `engine.design.column`, `engine.design.common.interaction` |
+| [03_muros](./03_muros.md) | Muros estructurales (EB, ALR, LV, derivas) | `engine.design.wall` |
+| [04_pilas_pilotes](./04_pilas_pilotes.md) | Pilas preexcavadas, pilotes y dados | `engine.design.pier`, `engine.design.pile_cap` |
+| [05_nervios_losas_escaleras](./05_nervios_losas_escaleras.md) | Nervios, losas, escaleras | `engine.design.joist`, `.slab`, `.stair` |
+| [06_cimentaciones](./06_cimentaciones.md) | Zapatas, vigas de fundación, muros de contención | `engine.design.footing`, `.grade_beam`, `.retaining_wall` |
+| [07_no_estructurales](./07_no_estructurales.md) | Muros no estructurales (A.9), muro de sótano ("muro cortina" en ARCO) | `engine.design.nonstructural_wall`, `.basement_wall` |
+
+**Advertencia sobre los casos de referencia:** salvo los marcados como
+tomados de `ARCO.Tests`, los valores numéricos se obtuvieron replicando en
+Python las fórmulas de ARCO o calculando a mano; ARCO no se ejecutó. Deben
+confirmarse antes de fijarlos como fixtures. Las citas NSR-10 marcadas
+"verificar" se escribieron de memoria.
+
+## Decisiones ya resueltas
+
+- **Criterio rector (decidido 2026-12-14):** donde ARCO y la NSR-10 difieren,
+  CivilCode implementa la **NSR-10 correcta**; cada diferencia se documenta y
+  los casos de referencia afectados se ajustan al valor normativo.
+- **Catálogo de barras único:** tabla NSR-10 C.3.5 (áreas enteras como en el
+  código de ARCO) completada con #9 = 645, #11 = 1006, #14 = 1452 mm².
+- **Umbral C/D = 0.895** (`Funciones_00_Varias.vb:28`) es intencional: equivale
+  a redondear a 2 cifras y comparar con 0.90. CivilCode adopta la misma regla.
+
+## Hallazgos transversales
+
+1. **Núcleo de interacción compartido.** Columnas, muros y pilas necesitan el
+   mismo diagrama P-M normativo (Whitney, εcu = 0.003, φ variable, meseta
+   0.8/0.85·P₀; secciones rectangular, circular y hueca). CivilCode hoy no lo
+   tiene: el motor de fibras no aplica φ ni el tope de P₀, y el worker usa φMn a P = 0.
+2. **No existe una base común de detallado** en ninguno de los dos programas:
+   ld, ldh, ganchos y traslapos faltan o están mal (ARCO: ld ≈ 8× corto en dados;
+   CivilCode: traslapo = 1.3·ld de compresión, divisor 2.1 en #7-#8).
+3. **Catálogos de barras inconsistentes**: ARCO devuelve área 0 para #9, #11 y #14
+   (confirmado en `Servicios/Funciones_Refuerzo.vb`); CivilCode tiene 4 tablas
+   distintas (una con #4 = 127, #5 = 200).
+4. **Numeración normativa**: ambos citan artículos ACI 318-19 como si fueran NSR-10.
+5. **Convención C/D**: CivilCode reporta D/C ≤ 1.0 en varios módulos; ARCO usa C/D.
+6. **CivilCode diseña con demandas ficticias** en muros (500/150/200 kN de config)
+   y zapatas (`Pu_kN` global) cuando no hay datos reales, y puede reportar "ok".
+7. **La lógica de diseño de CivilCode vive en el worker**, duplicando (y
+   contradiciendo) el motor: debe migrar a `engine.design.*`.
+
+## Errores críticos (del lado inseguro)
+
+### ARCO (para corregir en ARCO; no se tocó)
+| # | Elemento | Error | Estado |
+|---|---|---|---|
+| A1 | Columnas | Pu fuera del diagrama ⇒ φMn = 0 ⇒ D/C = 0: una columna sobrecargada parece sin demanda (`ColumnaService.vb:310-325, 410-415`) | **Confirmado** |
+| A2 | Todos | `AreaRefuerzo` devuelve 0 para #9/#11/#14: el acero se pierde sin aviso | **Confirmado** |
+| A3 | Pilas/dados | ld con coeficiente 0.055 en vez de 0.476 (64 mm vs 554 mm); un test fija el valor erróneo | Por confirmar |
+| A4 | Pilas | Usa max(|MX|,|MY|) en vez de la resultante | Por confirmar |
+| A5 | Muros | La flexión final acepta la lectura que pase de dos alternativas; DMI recibe valores DES | Por confirmar |
+| A6 | Cimentaciones | El umbral 0.895 se aplica a FS geotécnicos (acepta FS volcamiento 2.69 vs 3.0); zapata sin acero puede salir "cumple" | Por confirmar |
+| A7 | Losas | Coeficiente 0.66 donde la tabla clásica da 0.066 (caso 4, m = 0.85) | Por confirmar |
+| A8 | Escaleras | Omite peso de peldaños; Ie con Mu mayorado subestima deflexión | Por confirmar |
+
+### CivilCode (se corrigen al migrar al motor)
+| Elemento | Error |
+|---|---|
+| Vigas | Cortante por capacidad: acero superior en ambos extremos, L en vez de Ln, gravedad inventada, sin DMO; separación confinada con db del estribo; longitud confinada DES con regla de columnas |
+| Columnas | Sin P-M normativo; sin Mpr ni Ash; un armado por stack completo; ρmax DES 6 % (debe ser 4 %) |
+| Muros | hw = altura de un piso ⇒ αc 0.25 en vez de 0.17 (Vc +47 %); umbral de EB 10× bajo; demandas por defecto |
+| Zapatas | Presión mayorada vs q_adm; punzonamiento sin αs y solo zapata central; ignora momentos; Pu global |
+
+## Estado de implementación
+
+| Fase | Alcance | Estado |
+|---|---|---|
+| 0 | `engine.design` (tipos, registro) + `engine.design.common` (barras C.3.5, materiales, φ, C/D, ld/ldh/traslapos, ganchos, flexión, cortante, recubrimientos, combinaciones B.2.4 + 100/30, núcleo P-M poligonal biaxial) | ✅ 2026-12-14 — 49 tests |
+| 1 | Vigas, columnas, muros, zapatas (reemplazan la lógica del worker) | ✅ con matriz DES/DMO/DMI |
+| 2 | Pilas y dados, nervios/losas/escaleras, vigas de fundación, muros de contención, no estructurales, muro de sótano | ✅ con matriz por nivel |
+| 2.5 | Resolver citas «verificar texto NSR-10» contra el texto oficial; respuestas del ingeniero | Pendiente |
+| 3 | Worker solo orquesta (`registry.get(tipo).design(...)`), persistencia y UI genéricas por tipo | Pendiente |
+
+Tests: `docker compose exec api python -m pytest /app/packages/engine/tests -q`
+(1 fallo preexistente ajeno: `tests/test_seismic.py::test_bogota_suelo_D_spectral_params`, tolerancia 1e-6 sobre un dato redondeado a 4 cifras).
