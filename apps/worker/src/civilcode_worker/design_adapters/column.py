@@ -30,6 +30,7 @@ from typing import Any
 
 from civilcode_api.models.element import Element
 
+from .requirements import COLUMN as REQ_COLUMN
 from .base import (
     AdapterContext,
     AdapterError,
@@ -57,6 +58,7 @@ class ColumnAdapter(DesignAdapter):
     element_type = "column"
     source = "model"
     description = "Tramos de columna del modelo ETABS (un frame kind='column' por diseño)."
+    requirements = REQ_COLUMN
     params_doc = {
         "clear_height_m": "luz libre ln (def. altura del frame − h de la viga más alta en el nudo superior)",
         "slenderness": "SlendernessInput (k2, k3, sway, delta_s…)",
@@ -119,7 +121,7 @@ class ColumnAdapter(DesignAdapter):
 
         demands = manual_demands(ctx)
         if demands is None:
-            is_seismic = seismic_resolver(params, notes)
+            is_seismic = seismic_resolver(params, notes, ctx)
             rows = load_forces(db, ctx.revision_id, [el.tag], params.get("combos"))
             if not rows:
                 raise AdapterError(

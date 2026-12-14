@@ -9,6 +9,10 @@ motor (`engine_bridge.catalog`) y el worker elige el adapter por `element_type`.
     GET    /projects/{project_id}/element-designs     lista con filtros
     GET    /element-designs/{design_id}               detalle completo (checks, trace, entrada usada)
     POST   /element-designs/{design_id}/run           re-ejecuta (opcionalmente con cambios)
+
+Datos base del proyecto: al crear y al re-ejecutar, `dissipation`/`options`/`params`/`input` se
+completan con los datos base del proyecto (services.design_settings.inherit; la solicitud gana) y la
+fila guarda lo resuelto + `settings_snapshot` (copia de los datos base usados y origen de cada campo).
     DELETE /element-designs/{design_id}               borra (o el lote completo con ?batch=true)
 """
 
@@ -39,6 +43,7 @@ from ..models.element_design import ElementDesign
 from ..models.project import Project
 from ..models.structure import Level
 from ..models.user import User
+from ..services.design_settings import inherit, no_inheritance
 from ..schemas.element_design import (
     CreateElementDesignRequest,
     CreateElementDesignResponse,
@@ -86,7 +91,19 @@ def _summary_of(spec: TypeSpec, adapters: dict[str, Any]) -> dict[str, Any]:
         "input_variants": list(spec.input_variants),
         "reinforcement_variants": list(spec.reinforcement_variants),
         "params": dict(getattr(a, "params_doc", {}) or {}),
+        "requirements": _requirements_json(spec.element_type),
     }
+
+
+def _requirements_json(element_type: str) -> list[dict[str, Any]]:
+    """Datos y tablas ETABS que necesita el tipo (mismo catálogo que /design-requirements)."""
+    from ..services.design_readiness import requirement_json, requirements_for
+
+    try:
+        _, reqs = requirements_for(element_type)
+    except Exception:  # noqa: BLE001 — el catálogo no debe tumbar /design-types
+        return []
+    return [requirement_json(r) for r in reqs]
 
 
 @router.get("/design-types", response_model=list[DesignTypeSummary])
@@ -155,6 +172,7 @@ def _public(row: ElementDesign) -> dict[str, Any]:
         "module_name": row.module_name,
         "module_code": row.module_code,
         "task_id": row.task_id,
+        "settings_snapshot": row.settings_snapshot,
     }
 
 
@@ -184,6 +202,14 @@ async def _load_design(db: AsyncSession, user: User, design_id: UUID) -> Element
     return row
 
 
+def _effective(element_type: str, project: Project, request: dict[str, Any], *, inherit_settings: bool,
+               resolved: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Capas proyecto → solicitud (ver services.design_settings)."""
+    if not inherit_settings:
+        return no_inheritance(request)
+    return inherit(element_type, project.design_settings or {}, request, resolved=resolved)
+
+
 async def _dispatch(db: AsyncSession, design_id: UUID) -> str | None:
     """Encola y anota el task_id (UPDATE de una sola columna: no pisa lo que escriba el worker)."""
     task_id = await _tasks.dispatch_element_design(str(design_id))
@@ -210,7 +236,12 @@ async def create_element_design(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, Any]:
     spec = _spec_or_404(body.element_type)
-    _validate_payload(spec, body.dissipation, body.options, body.input, body.demands, body.reinforcement)
+    eff = _effective(
+        spec.element_type, project,
+        {"dissipation": body.dissipation, "options": body.options, "params": body.params, "input": body.input},
+        inherit_settings=body.inherit_project_settings,
+    )
+    _validate_payload(spec, eff["dissipation"], eff["options"], eff["input"], body.demands, body.reinforcement)
     has_adapter = body.element_type in _model_adapters()
     manual = body.input is not None
     if not manual and not has_adapter:
@@ -259,12 +290,13 @@ async def create_element_design(
         element_type=spec.element_type,
         label=body.label,
         mode="check" if body.reinforcement is not None else "design",
-        dissipation=body.dissipation,
+        dissipation=eff["dissipation"],
         scope=scope,
         element_ids=scope.get("element_ids", []),
-        options=body.options,
-        params=body.params,
-        manual_input=body.input,
+        options=eff["options"],
+        params=eff["params"],
+        manual_input=eff["input"],
+        settings_snapshot=eff["snapshot"],
         manual_demands=body.demands,
         provided_reinforcement=body.reinforcement,
         status="pending",
@@ -335,22 +367,26 @@ async def rerun_element_design(
     reinforcement = None if body.clear_reinforcement else (
         body.reinforcement if body.reinforcement is not None else row.provided_reinforcement
     )
-    _validate_payload(
-        spec,
-        body.dissipation or row.dissipation,
-        body.options if body.options is not None else row.options,
-        body.input,
-        body.demands,
-        body.reinforcement,
+    # Capa «solicitud»: la original (o, en filas anteriores a los datos base, lo guardado) + cambios.
+    snap = row.settings_snapshot or {}
+    request: dict[str, Any] = dict(snap.get("solicitud") or {
+        "dissipation": row.dissipation, "options": row.options, "params": row.params, "input": row.manual_input,
+    })
+    for key in ("dissipation", "options", "params", "input"):
+        if getattr(body, key) is not None:
+            request[key] = getattr(body, key)
+    heredado = bool(snap.get("heredado"))
+    project = await db.get(Project, row.project_id)
+    eff = _effective(
+        row.element_type, project, request, inherit_settings=heredado,
+        resolved=None if body.refresh_project_settings else snap.get("proyecto"),
     )
-    if body.dissipation is not None:
-        row.dissipation = body.dissipation
-    if body.options is not None:
-        row.options = body.options
-    if body.params is not None:
-        row.params = body.params
-    if body.input is not None:
-        row.manual_input = body.input
+    _validate_payload(spec, eff["dissipation"], eff["options"], eff["input"], body.demands, body.reinforcement)
+    row.dissipation = eff["dissipation"]
+    row.options = eff["options"]
+    row.params = eff["params"]
+    row.manual_input = eff["input"]
+    row.settings_snapshot = eff["snapshot"]
     if body.demands is not None:
         row.manual_demands = body.demands
     row.provided_reinforcement = reinforcement

@@ -1,0 +1,102 @@
+"""Municipios de Colombia con Aa, Av, Ae, Ad y zona de amenaza sísmica (NSR-10 Apéndice A-4).
+
+Los datos están en `nsr10_municipios.json`, generado con `apps/api/scripts/extract_nsr10_municipios.py`
+a partir del PDF oficial del Título A (no se editan a mano).
+"""
+
+from __future__ import annotations
+
+import json
+import unicodedata
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+DATA_FILE = Path(__file__).with_name("nsr10_municipios.json")
+
+
+@dataclass(frozen=True)
+class Municipio:
+    codigo: str  # DIVIPOLA (5 dígitos)
+    municipio: str
+    departamento: str
+    Aa: float
+    Av: float
+    Ae: float
+    Ad: float
+    zona: str  # baja | intermedia | alta
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "codigo": self.codigo, "municipio": self.municipio, "departamento": self.departamento,
+            "Aa": self.Aa, "Av": self.Av, "Ae": self.Ae, "Ad": self.Ad, "zona": self.zona,
+        }
+
+
+def normalize(text: str) -> str:
+    """Minúsculas, sin tildes ni puntuación (para buscar «bogota», «cucuta», «san jose del guaviare»)."""
+    s = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return " ".join("".join(c if c.isalnum() else " " for c in s).split())
+
+
+@lru_cache
+def _data() -> dict[str, Any]:
+    return json.loads(DATA_FILE.read_text(encoding="utf-8"))
+
+
+@lru_cache
+def all_municipios() -> tuple[Municipio, ...]:
+    return tuple(Municipio(**{k: r[k] for k in ("codigo", "municipio", "departamento", "Aa", "Av", "Ae", "Ad", "zona")})
+                 for r in _data()["municipios"])
+
+
+@lru_cache
+def _by_code() -> dict[str, Municipio]:
+    return {m.codigo: m for m in all_municipios()}
+
+
+def get(codigo: str) -> Municipio | None:
+    return _by_code().get(codigo)
+
+
+def source_notes() -> dict[str, Any]:
+    d = _data()
+    return {"fuente": d["fuente"], "nota": d["nota"], "diferencias_tabla_A_2_3_2": d["diferencias_tabla_A_2_3_2"]}
+
+
+def table_difference(codigo: str) -> dict[str, Any] | None:
+    """Diferencia entre el Apéndice A-4 y la Tabla A.2.3-2 (capitales), si la hay para el municipio."""
+    return next((d for d in _data()["diferencias_tabla_A_2_3_2"] if d["codigo"] == codigo), None)
+
+
+def search(q: str, limit: int = 20, departamento: str | None = None) -> list[Municipio]:
+    """Busca por nombre de municipio (y opcionalmente departamento), por código DIVIPOLA o por
+    «municipio, departamento». Ordena: exacto, empieza por, contiene."""
+    q = q.strip()
+    rows = all_municipios()
+    if departamento:
+        nd = normalize(departamento)
+        rows = tuple(m for m in rows if nd in normalize(m.departamento))
+    if q.isdigit():
+        return [m for m in rows if m.codigo.startswith(q)][:limit]
+    name, _, dept = q.partition(",")
+    nq, ndept = normalize(name), normalize(dept)
+    if not nq:
+        return list(rows[:limit]) if departamento else []
+    scored: list[tuple[int, str, Municipio]] = []
+    for m in rows:
+        nm = normalize(m.municipio)
+        if ndept and ndept not in normalize(m.departamento):
+            continue
+        if nm == nq:
+            rank = 0
+        elif nm.startswith(nq):
+            rank = 1
+        elif nq in nm:
+            rank = 2
+        else:
+            continue
+        scored.append((rank, nm, m))
+    scored.sort(key=lambda t: (t[0], t[1]))
+    return [m for _, _, m in scored[:limit]]

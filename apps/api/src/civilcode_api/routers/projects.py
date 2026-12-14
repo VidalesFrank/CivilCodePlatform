@@ -11,7 +11,9 @@ from ..db import get_db
 from ..models.organization import Membership
 from ..models.project import Project
 from ..models.user import User
+from ..schemas.design_settings import DesignSettingsInput, DesignSettingsPublic
 from ..schemas.project import CreateProjectRequest, ProjectPublic, UpdateProjectRequest
+from ..services.design_settings import resolve as resolve_settings
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -85,3 +87,47 @@ async def delete_project(
 ) -> None:
     await db.delete(project)
     await db.commit()
+
+
+# =============================================================================== datos base de diseño
+
+
+def _settings_public(project: Project) -> DesignSettingsPublic:
+    entrada = DesignSettingsInput.model_validate(project.design_settings or {})
+    r = resolve_settings(entrada)
+    return DesignSettingsPublic(
+        project_id=project.id,
+        entrada=entrada,
+        resuelto=r["resuelto"],
+        advertencias=r["advertencias"],
+        municipio=r["municipio"],
+        updated_at=project.updated_at,
+    )
+
+
+@router.get("/{project_id}/design-settings", response_model=DesignSettingsPublic)
+async def get_design_settings(
+    project: Annotated[Project, Depends(require_project_access)],
+) -> DesignSettingsPublic:
+    """Datos base de diseño: lo digitado (`entrada`) y lo resuelto con la fuente de cada valor."""
+    return _settings_public(project)
+
+
+@router.put("/{project_id}/design-settings", response_model=DesignSettingsPublic)
+async def put_design_settings(
+    body: DesignSettingsInput,
+    project: Annotated[Project, Depends(require_project_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> DesignSettingsPublic:
+    """Reemplaza los datos base digitados. Lo omitido queda «sin definir» o se completa al resolver
+    (municipio → Apéndice A-4; Fa/Fv, I y zona → tablas de NSR-10; fy, umbral C/D… → por defecto).
+    Los diseños ya creados conservan su copia (`settings_snapshot`)."""
+    if body.sismo.municipio_codigo is not None:
+        from ..reference import municipios
+
+        if municipios.get(body.sismo.municipio_codigo) is None:
+            raise HTTPException(422, f"Municipio {body.sismo.municipio_codigo} no está en el Apéndice A-4 de NSR-10")
+    project.design_settings = body.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
+    await db.commit()
+    await db.refresh(project)
+    return _settings_public(project)

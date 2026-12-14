@@ -36,7 +36,7 @@ from ..design_adapters import AdapterContext, AdapterError, DesignUnit, adapter_
 TASK_NAME = "civilcode_worker.tasks.design.run_element_design"
 _COPY_FIELDS = (
     "project_id", "building_revision_id", "created_by_user_id", "batch_id", "element_type", "mode",
-    "dissipation", "options", "params", "manual_demands", "provided_reinforcement",
+    "dissipation", "options", "params", "manual_demands", "provided_reinforcement", "settings_snapshot",
 )
 
 

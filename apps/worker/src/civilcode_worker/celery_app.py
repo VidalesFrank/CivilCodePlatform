@@ -12,6 +12,7 @@ app = Celery(
     include=[
         "civilcode_worker.tasks.demo",
         "civilcode_worker.tasks.import_etabs",
+        "civilcode_worker.tasks.import_results",
         "civilcode_worker.tasks.analyze",
         "civilcode_worker.tasks.design_beams",
         "civilcode_worker.tasks.design_columns",

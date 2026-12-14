@@ -10,12 +10,14 @@ from .routers import (
     auth,
     buildings,
     column_designs,
+    design_readiness,
     designs,
     element_designs,
     footing_designs,
     health,
     organizations,
     projects,
+    reference,
     stats,
     wall_designs,
 )
@@ -50,6 +52,8 @@ app.include_router(health.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(organizations.router, prefix="/api/v1")
 app.include_router(projects.router, prefix="/api/v1")
+app.include_router(reference.router, prefix="/api/v1")
+app.include_router(design_readiness.router, prefix="/api/v1")
 app.include_router(buildings.router, prefix="/api/v1")
 app.include_router(analyses.router, prefix="/api/v1")
 app.include_router(designs.router, prefix="/api/v1")

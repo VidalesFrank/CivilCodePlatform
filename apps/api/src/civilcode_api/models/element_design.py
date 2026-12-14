@@ -26,6 +26,8 @@ class ElementDesign(Base):
     - `manual_input` / `manual_demands`: entrada del módulo en JSON (tipos sin adapter de modelo,
       o para forzar la entrada en tipos con adapter). Convención del motor.
     - `provided_reinforcement`: si existe, se ejecuta `check()` en vez de `design()`.
+    - `settings_snapshot`: herencia de los datos base del proyecto (services.design_settings):
+      datos del proyecto usados, la solicitud original y el origen de cada campo heredado.
     - `input` / `demands`: lo que efectivamente recibió el módulo (trazabilidad / memoria).
     - `result`: `DesignResult` serializado (checks, governing, reinforcement, warnings, trace).
     """
@@ -60,6 +62,7 @@ class ElementDesign(Base):
     manual_input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     manual_demands: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)
     provided_reinforcement: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    settings_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     input: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     demands: Mapped[list[Any] | None] = mapped_column(JSONB, nullable=True)

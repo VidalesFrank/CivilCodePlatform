@@ -100,3 +100,13 @@ async def dispatch_element_design(design_id: str) -> str:
         [design_id],
         "design",
     )
+
+
+async def dispatch_results_import(package_id: str) -> str:
+    """Encola el parseo de un paquete de tablas de resultados ETABS (.xlsx con una o varias tablas)."""
+    return await asyncio.to_thread(
+        _send_task_sync,
+        "civilcode_worker.tasks.import.run_results_import",
+        [package_id],
+        "import",
+    )

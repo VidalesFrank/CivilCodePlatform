@@ -12,10 +12,20 @@ Mapeo por piso (una `WallSection` por nivel, de abajo hacia arriba):
     story          ← nombre del nivel
     hw_m           ← altura TOTAL del pier (z_top máx − z_bot mín), no la del piso (corrige el
                      bug del worker viejo: αc con hw de un piso)
-Demandas: el import actual no trae "Pier Forces" de ETABS ⇒ se toman de `demands` (lista de
-`WallDemand` con `story` y `location` top/bottom, convención del motor: P > 0 compresión,
-M3 > 0 comprime el extremo `pos` = extremo D/derecho del pier ETABS). Pendiente: importar
-"Pier Forces" (Top/Bottom por piso) y convertirlas aquí con P = −P_ETABS.
+Demandas: tabla ETABS «Pier Forces» del paquete de resultados (`pier_forces`, filas Top/Bottom
+por piso y combinación) si existe; si no, `demands` de la petición. Conversión ETABS → motor:
+    P      ← −P_ETABS (ETABS: tracción > 0; motor: compresión > 0)
+    V2, V3, T, M2, M3 ← sin cambio
+    story  ← Story de ETABS (= nombre del nivel); location ← "top" | "bottom"
+    station_m ← 0 en Bottom, altura del piso en Top
+    combo  ← Output Case (+ " (Max)"/" (Min)" en envolventes, como las demás tablas)
+Ejes locales de un pier en ETABS (Shear Wall Design Manual / CSI Analysis Reference): 1 vertical
+hacia arriba, 2 horizontal en el plano del pier (orientado por el «axis angle» del pier) y
+3 = 1 × 2 normal al plano. Las fuerzas del pier son resultantes de sección con la misma
+convención que las de un frame (acciones sobre la cara positiva, la de abajo de la parte de
+arriba): +M3 comprime el extremo del pier en la dirección +2. El motor (wall/inputs.py) usa
+«M3 > 0 comprime el extremo pos» con pos = extremo +2 (D) ⇒ M3 sin cambio. En muros rectangulares
+simétricos el signo de M3 y V2 no cambia el diseño; en muros con aletas use `input` y verifique.
 
 Parámetros: delta_u_m (δu de diseño en el tope, requerido por el método de deformaciones),
 eb_method (displacement | stress | both), fc_MPa / fy_MPa, input_overrides.
@@ -30,20 +40,26 @@ from typing import Any
 from sqlalchemy import select
 
 from civilcode_api.models.element import Element
+from civilcode_api.models.results import PierForce
 from civilcode_api.models.section import Section
 from civilcode_api.models.structure import Node
 
+from .requirements import WALL as REQ_WALL
 from .base import (
     AdapterContext,
     AdapterError,
     BuiltInput,
     DesignAdapter,
     DesignUnit,
+    build_demand_set,
+    combo_key,
+    demand_json,
     level_names,
     manual_demands,
     materials_json,
     register_adapter,
     scope_elements,
+    seismic_resolver,
 )
 
 
@@ -51,12 +67,14 @@ class WallAdapter(DesignAdapter):
     element_type = "wall"
     source = "model"
     description = "Piers de muro del modelo ETABS (shells kind='wall' agrupadas por etiqueta de pier)."
+    requirements = REQ_WALL
     params_doc = {
         "delta_u_m": "desplazamiento de diseño en el tope del muro (m), método de deformaciones C.21.9.6.2",
         "eb_method": "displacement | stress | both (def. both)",
-        "fc_MPa / fy_MPa": "materiales (f'c obligatorio: las shells no traen material)",
+        "fc_MPa / fy_MPa": "materiales (las shells no traen material: f'c de params.fc_MPa o heredado del proyecto)",
         "input_overrides": "fusión sobre el JSON de WallDesignInput",
-        "(body) demands": "WallDemand[] con story/location; obligatorio mientras no se importen Pier Forces",
+        "combos / seismic_combos": "combinaciones de Pier Forces a usar / sísmicas (def. clasificación del .e2k)",
+        "(body) demands": "WallDemand[] con story/location; reemplaza a Pier Forces",
     }
 
     def plan(self, ctx: AdapterContext) -> list[DesignUnit]:
@@ -125,11 +143,42 @@ class WallAdapter(DesignAdapter):
 
         demands = manual_demands(ctx)
         if demands is None:
-            raise AdapterError(
-                f"{unit.label}: el modelo no tiene fuerzas de pier (Pier Forces no se importan aún); envíe "
-                "`demands` como WallDemand con story y location (P > 0 compresión)."
-            )
+            demands = self._pier_demands(ctx, unit.data["pier"], sections, notes)
         return BuiltInput(inp=inp, demands=demands, notes=notes)
+
+    def _pier_demands(self, ctx: AdapterContext, pier: str, sections: list[dict[str, Any]], notes: list[str]):
+        """Pier Forces (convención ETABS) → WallDemand (convención del motor). Ver docstring."""
+        params = ctx.params
+        rows = list(ctx.db.execute(
+            select(PierForce).where(PierForce.building_revision_id == ctx.revision_id, PierForce.pier == pier)
+            .order_by(PierForce.story, PierForce.output_case, PierForce.step_type, PierForce.location)
+        ).scalars())
+        if not rows:
+            raise AdapterError(
+                f"Pier {pier}: no hay fuerzas de pier. Suba un paquete de resultados con la tabla «Pier Forces» "
+                "de ETABS o envíe `demands` como WallDemand con story y location (P > 0 compresión)."
+            )
+        wanted = set(params.get("combos") or []) or None
+        height = {s["story"]: s["z_top_m"] - s["z_bot_m"] for s in sections}
+        is_seismic = seismic_resolver(params, notes, ctx)
+        out, skipped = [], set()
+        for r in rows:
+            key = combo_key(r.output_case, r.step_type)
+            if wanted is not None and key not in wanted and r.output_case not in wanted:
+                continue
+            if r.story not in height:
+                skipped.add(r.story)
+                continue
+            loc = "top" if r.location.strip().lower().startswith("t") else "bottom"
+            out.append(demand_json(key, height[r.story] if loc == "top" else 0.0, is_seismic(key),
+                                   P=-r.p_kn, V2=r.v2_kn, V3=r.v3_kn, T=r.t_knm, M2=r.m2_knm, M3=r.m3_knm,
+                                   story=r.story, location=loc))
+        if skipped:
+            notes.append(f"Pier {pier}: Pier Forces de pisos sin shells del pier ignoradas: {sorted(skipped)}")
+        if not out:
+            raise AdapterError(f"Pier {pier}: ninguna fila de Pier Forces coincide con las combinaciones pedidas")
+        notes.append(f"Demandas de Pier Forces ({len(out)} filas): P = −P_ETABS; V2, V3, T, M2, M3 sin cambio")
+        return build_demand_set(ctx.spec, out)
 
     @staticmethod
     def _thickness_from_section(db, ctx: AdapterContext, group: list[Element]) -> float:

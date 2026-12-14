@@ -41,6 +41,7 @@ from civilcode_api.models.element import Element
 from civilcode_worker.services.beam_grouper import group_beams
 from engine.building.local_axes import column_plan_axes, is_orthogonal
 
+from .requirements import BEAM as REQ_BEAM
 from .base import (
     AdapterContext,
     AdapterError,
@@ -67,13 +68,14 @@ class BeamAdapter(DesignAdapter):
     element_type = "beam"
     source = "model"
     description = "Vigas continuas del modelo ETABS (frames kind='beam' agrupados por colinealidad)."
+    requirements = REQ_BEAM
     params_doc = {
         "gravity_combo": "combinación gravitacional para el cortante por capacidad (DES/DMO)",
         "wu_kN_m": "alternativa: carga uniforme mayorada (kN/m) para el cortante por capacidad",
         "lateral_system": "la viga hace parte del sistema de resistencia sísmica (def. true)",
         "combos": "combinaciones a usar (def. todas las importadas)",
         "seismic_combos": "combinaciones sísmicas (def. inferidas del nombre)",
-        "fc_MPa / fy_MPa / fyt_MPa": "materiales",
+        "fc_MPa / fy_MPa / fyt_MPa": "materiales (fy y f'c por defecto heredables de los datos base del proyecto)",
         "input_overrides": "fusión sobre el JSON de BeamInput",
     }
 
@@ -223,7 +225,7 @@ class BeamAdapter(DesignAdapter):
 
     def _demands(self, ctx: AdapterContext, g: Any, notes: list[str]):
         params = ctx.params
-        is_seismic = seismic_resolver(params, notes)
+        is_seismic = seismic_resolver(params, notes, ctx)
         rows = load_forces(ctx.db, ctx.revision_id, [eg.tag for eg in g.elements], params.get("combos"))
         if not rows:
             raise AdapterError(

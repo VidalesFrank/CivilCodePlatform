@@ -16,6 +16,9 @@ class CreateElementDesignRequest(BaseModel):
     - Cualquier tipo: `input` (JSON de la clase de entrada del motor, ver GET /design-types)
       + `demands` (convención del motor: P > 0 compresión) ⇒ entrada manual.
     - `reinforcement`: si viene, se verifica ese refuerzo (`check`) en vez de diseñar.
+    - Datos base del proyecto (`inherit_project_settings`, por defecto sí): `dissipation`, `options`,
+      `params` e `input` se completan con los datos base (GET /projects/{id}/design-settings); lo que
+      venga en la solicitud gana. La fila guarda lo resuelto y `settings_snapshot` (origen de cada campo).
     """
 
     element_type: str = Field(min_length=1, max_length=32)
@@ -23,7 +26,10 @@ class CreateElementDesignRequest(BaseModel):
     element_ids: list[UUID] = Field(default_factory=list)
     level_id: UUID | None = None
     label: str = Field(default="", max_length=128)
-    dissipation: Dissipation = "DES"
+    dissipation: Dissipation | None = Field(
+        default=None, description="Por defecto: la de los datos base del proyecto; si no hay, DES"
+    )
+    inherit_project_settings: bool = Field(default=True, description="Completar con los datos base del proyecto")
     options: dict[str, Any] = Field(
         default_factory=dict,
         description="engine.design.DesignOptions sin dissipation: umbral_cd, allowed_bars, clear_cover_mm, "
@@ -41,7 +47,11 @@ class CreateElementDesignRequest(BaseModel):
 
 
 class RerunElementDesignRequest(BaseModel):
-    """Re-ejecuta un diseño; los campos presentes reemplazan los guardados."""
+    """Re-ejecuta un diseño; los campos presentes reemplazan los de la solicitud original.
+
+    Si el diseño hereda datos base, se vuelven a fusionar con los datos base ACTUALES del proyecto
+    (`refresh_project_settings`=true) o con la copia guardada al crearlo (false).
+    """
 
     dissipation: Dissipation | None = None
     options: dict[str, Any] | None = None
@@ -50,6 +60,7 @@ class RerunElementDesignRequest(BaseModel):
     demands: list[dict[str, Any]] | None = None
     reinforcement: dict[str, Any] | None = None
     clear_reinforcement: bool = False
+    refresh_project_settings: bool = True
 
 
 class ElementDesignSummary(BaseModel):
@@ -90,6 +101,7 @@ class ElementDesignPublic(ElementDesignSummary):
     module_name: str | None
     module_code: str | None
     task_id: str | None
+    settings_snapshot: dict[str, Any] | None = None
 
 
 class CreateElementDesignResponse(BaseModel):
@@ -109,6 +121,8 @@ class DesignTypeSummary(BaseModel):
     input_variants: list[str]
     reinforcement_variants: list[str]
     params: dict[str, str] = Field(default_factory=dict)
+    # Datos y tablas ETABS que necesita el tipo (id, kind, label, etabs_tables, required, how_to…)
+    requirements: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DesignTypeDetail(DesignTypeSummary):

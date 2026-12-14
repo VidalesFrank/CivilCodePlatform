@@ -34,6 +34,7 @@ from civilcode_api.models.section import Material, Section
 from civilcode_api.models.structure import Axis, Level, Node
 
 from ..celery_app import app
+from ..services.load_definitions import persist_load_definitions
 
 # ── Pipeline del engine ───────────────────────────────────────────────────────
 
@@ -214,6 +215,7 @@ def canonical_to_sql(db: Session, revision_id: UUID, model: dict) -> dict:
             building_revision_id=revision_id,
             level_id=level_by_name[story].id if story in level_by_name else None,
             tag=str(label),
+            label=(str(j.get("object_label")) or None) if j.get("object_label") else None,
             x=float(j.get("x", 0.0)),
             y=float(j.get("y", 0.0)),
             z=float(j.get("z", 0.0)),
@@ -372,6 +374,7 @@ def run_import(self: Task, revision_id: str) -> dict:
 
             # E2K → XLSX
             input_xlsx = local_src
+            parser = None
             if local_src.suffix.lower() == ".e2k":
                 parser = E2KParser(str(local_src))
                 parser.parse()
@@ -415,6 +418,10 @@ def run_import(self: Task, revision_id: str) -> dict:
             )
 
             counts = canonical_to_sql(db, rev_uuid, model)
+            if parser is not None and parser.load_definitions is not None:
+                # Patrones con su tipo ETABS, casos y combinaciones clasificadas (servicio /
+                # mayoradas / sísmicas) desde el .e2k: reemplaza la heurística por nombre.
+                counts.update(persist_load_definitions(db, rev_uuid, parser.load_definitions))
 
         rev.status = "imported"
         rev.notes = (
@@ -423,6 +430,7 @@ def run_import(self: Task, revision_id: str) -> dict:
             f"Vigas/Cols={counts['n_frames']}, Losas/Muros={counts['n_shells']}, "
             f"Secciones={counts['n_sections']}, Materiales={counts['n_materials']}, "
             f"Patrones={counts['n_load_patterns']}"
+            + (f", Combinaciones={counts['n_combinations']}" if counts.get("n_combinations") else "")
         )
         db.commit()
         return {"status": "imported", **counts}
@@ -703,6 +711,101 @@ def _load_forces_rows(
     return rows, " + ".join(sheets_used), id_col_beams, n_beams, n_cols
 
 
+
+def _element_tag_maps(db: Session, rev_uuid: UUID) -> tuple[dict[str, UUID], dict[str, UUID], dict[str, str]]:
+    """Mapas tag → id, object_label → id y object_label → tag de los elementos de la revisión.
+
+    Algunos Excel exportan el Label en lugar del Unique Name: por eso el mapa por label."""
+    elements_full = db.execute(
+        select(Element.id, Element.tag, Element.properties).where(Element.building_revision_id == rev_uuid)
+    ).all()
+    id_by_tag: dict[str, UUID] = {}
+    id_by_label: dict[str, UUID] = {}
+    tag_by_label: dict[str, str] = {}
+    for (eid, tag, props) in elements_full:
+        tag_s = str(tag)
+        id_by_tag[tag_s] = eid
+        if isinstance(props, dict):
+            lbl = props.get("object_label") or props.get("label")
+            if lbl is not None:
+                lbl_s = _normalize_tag(lbl)
+                if lbl_s:
+                    id_by_label[lbl_s] = eid
+                    tag_by_label[lbl_s] = tag_s
+    return id_by_tag, id_by_label, tag_by_label
+
+
+def known_element_tags(db: Session, rev_uuid: UUID) -> set[str]:
+    id_by_tag, id_by_label, _ = _element_tag_maps(db, rev_uuid)
+    return set(id_by_tag) | set(id_by_label)
+
+
+def persist_element_force_rows(db: Session, rev_uuid: UUID, rows: list[dict], *, replace_tags_only: bool) -> dict:
+    """Inserta filas de Element Forces (convención ETABS, sin tocar signos) en element_forces.
+
+    replace_tags_only=False: borra todas las fuerzas de la revisión (upload legacy).
+    replace_tags_only=True: borra solo las de los elementos presentes en `rows` (paquetes de
+    resultados: subir columnas no borra las vigas de otro paquete).
+    Resuelve tag → element_id por tag canónico y luego por object_label (persistiendo el tag
+    canónico para que los adapters lo encuentren). Ignora casos modales/espectrales.
+    """
+    id_by_tag, id_by_label, tag_by_label = _element_tag_maps(db, rev_uuid)
+    resolved: list[tuple[dict, UUID | None, str]] = []
+    n_skipped_modal = n_unlinked = n_matched_by_label = 0
+    for row in rows:
+        ct = row["case_type"].lower()
+        if "linmodritz" in ct or "linrespspec" in ct:
+            n_skipped_modal += 1
+            continue
+        excel_val = row["unique_name"]
+        eid = id_by_tag.get(excel_val)
+        stored_tag = excel_val
+        if eid is None:
+            eid = id_by_label.get(excel_val)
+            if eid is not None:
+                stored_tag = tag_by_label.get(excel_val, excel_val)
+                n_matched_by_label += 1
+        if eid is None:
+            n_unlinked += 1
+        resolved.append((row, eid, stored_tag))
+    tags = {t for _, _, t in resolved}
+    q = delete(ElementForce).where(ElementForce.building_revision_id == rev_uuid)
+    if replace_tags_only:
+        q = q.where(ElementForce.element_tag.in_(tags)) if tags else None
+    if q is not None:
+        db.execute(q)
+        db.flush()
+    n_inserted = 0
+    cases: set[str] = set()
+    batch: list[dict] = []
+    for row, eid, stored_tag in resolved:
+        cases.add(row["output_case"])
+        batch.append({
+            "building_revision_id": rev_uuid,
+            "element_id": eid,
+            "element_tag": stored_tag,
+            "output_case": row["output_case"],
+            "case_type": row["case_type"],
+            "step_type": row["step_type"],
+            "station_m": row["station"],
+            "m3_knm": row["m3"],
+            "v2_kn": row["v2"],
+            "t_knm": row["t"],
+            "p_kn": row.get("p", 0.0),
+            "m2_knm": row.get("m2", 0.0),
+            "v3_kn": row.get("v3", 0.0),
+        })
+        if len(batch) >= 2000:
+            db.execute(ElementForce.__table__.insert(), batch)
+            n_inserted += len(batch)
+            batch = []
+    if batch:
+        db.execute(ElementForce.__table__.insert(), batch)
+        n_inserted += len(batch)
+    return {"n_inserted": n_inserted, "n_skipped_modal": n_skipped_modal, "n_unlinked": n_unlinked,
+            "n_matched_by_label": n_matched_by_label, "cases": cases, "tags": tags}
+
+
 @app.task(name="civilcode_worker.tasks.import.run_forces_import", bind=True)
 def run_forces_import(self: Task, revision_id: str) -> dict:
     """Parsea un XLSX de Element Forces y persiste en element_forces.
@@ -739,90 +842,17 @@ def run_forces_import(self: Task, revision_id: str) -> dict:
             local = tmpdir_path / Path(rev.forces_file_key).name
             s3.download_file(settings.s3_bucket_sources, rev.forces_file_key, str(local))
 
-            # Mapa element_tag → element_id (de esta revisión). También armamos
-            # un mapa por "object_label" (campo que ETABS guarda en properties)
-            # porque algunos Excel exportan el Label en lugar del Unique Name.
-            elements_full = db.execute(
-                select(Element.id, Element.tag, Element.properties).where(
-                    Element.building_revision_id == rev_uuid
-                )
-            ).all()
-            id_by_tag: dict[str, UUID] = {}
-            id_by_label: dict[str, UUID] = {}
-            tag_by_label: dict[str, str] = {}
-            for (eid, tag, props) in elements_full:
-                tag_s = str(tag)
-                id_by_tag[tag_s] = eid
-                if isinstance(props, dict):
-                    lbl = props.get("object_label") or props.get("label")
-                    if lbl is not None:
-                        lbl_s = _normalize_tag(lbl)
-                        if lbl_s:
-                            id_by_label[lbl_s] = eid
-                            tag_by_label[lbl_s] = tag_s
-            # Known tags = unión de ambos para que el matcher elija la mejor columna
-            known_tags = set(id_by_tag.keys()) | set(id_by_label.keys())
-
+            known_tags = known_element_tags(db, rev_uuid)
             rows, sheet, id_col, n_beam_rows, n_col_rows = _load_forces_rows(
                 str(local), known_tags=known_tags
             )
-
-            # Limpia cualquier dato parcial previo.
-            db.execute(
-                delete(ElementForce).where(ElementForce.building_revision_id == rev_uuid)
-            )
-            db.flush()
-
-            # Bulk insert. Resuelve tag → element_id probando primero por tag
-            # canónico y luego por object_label. Si matchea por label, persistimos
-            # el tag canónico en element_tag para que el design task lo encuentre.
-            n_inserted = 0
-            n_skipped_modal = 0
-            n_unlinked = 0
-            n_matched_by_label = 0
-            cases: set[str] = set()
-            tags_with_forces: set[str] = set()
-            batch: list[dict] = []
-            for row in rows:
-                ct = row["case_type"].lower()
-                if "linmodritz" in ct or "linrespspec" in ct:
-                    n_skipped_modal += 1
-                    continue
-                excel_val = row["unique_name"]
-                eid = id_by_tag.get(excel_val)
-                stored_tag = excel_val
-                if eid is None:
-                    # Fallback: matchea por object_label
-                    eid = id_by_label.get(excel_val)
-                    if eid is not None:
-                        stored_tag = tag_by_label.get(excel_val, excel_val)
-                        n_matched_by_label += 1
-                if eid is None:
-                    n_unlinked += 1
-                cases.add(row["output_case"])
-                tags_with_forces.add(stored_tag)
-                batch.append({
-                    "building_revision_id": rev_uuid,
-                    "element_id": eid,
-                    "element_tag": stored_tag,
-                    "output_case": row["output_case"],
-                    "case_type": row["case_type"],
-                    "step_type": row["step_type"],
-                    "station_m": row["station"],
-                    "m3_knm": row["m3"],
-                    "v2_kn": row["v2"],
-                    "t_knm": row["t"],
-                    "p_kn": row.get("p", 0.0),
-                    "m2_knm": row.get("m2", 0.0),
-                    "v3_kn": row.get("v3", 0.0),
-                })
-                if len(batch) >= 2000:
-                    db.execute(ElementForce.__table__.insert(), batch)
-                    n_inserted += len(batch)
-                    batch = []
-            if batch:
-                db.execute(ElementForce.__table__.insert(), batch)
-                n_inserted += len(batch)
+            st = persist_element_force_rows(db, rev_uuid, rows, replace_tags_only=False)
+            n_inserted = st["n_inserted"]
+            n_skipped_modal = st["n_skipped_modal"]
+            n_unlinked = st["n_unlinked"]
+            n_matched_by_label = st["n_matched_by_label"]
+            cases = st["cases"]
+            tags_with_forces = st["tags"]
 
         rev.forces_status = "loaded"
         sheet_breakdown = ""

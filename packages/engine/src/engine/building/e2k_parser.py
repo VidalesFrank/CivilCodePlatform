@@ -77,6 +77,8 @@ class E2KParser:
         self.shell_loads: list = []
 
         self.load_patterns: dict = {}          # pat_name → type_str
+        # patrones / casos / combinaciones con su tipo (ver engine.building.load_combinations)
+        self.load_definitions = None
 
         self.mass_source_loads: list = []      # [{lc, factor}]
         self.mass_include_elements: bool = True
@@ -99,6 +101,7 @@ class E2KParser:
         self._read_sections()
         self._parse_stories()
         self._parse_load_patterns()
+        self._parse_load_definitions()
         self._parse_materials()
         self._parse_frame_sections()
         self._parse_concrete_sections()
@@ -335,6 +338,11 @@ class E2KParser:
             name = t[1]
             kv = _kv_from(t, 2)
             self.load_patterns[name] = kv.get('TYPE', 'Other')
+
+    def _parse_load_definitions(self) -> None:
+        from .load_combinations import parse_load_definitions
+
+        self.load_definitions = parse_load_definitions(self._sections)
 
     def _parse_materials(self) -> None:
         mat_data: dict = {}

@@ -12,6 +12,7 @@ from .loads import Combination, LoadCase, LoadPattern
 from .organization import Membership, Organization
 from .project import Project
 from .refresh_token import RefreshToken
+from .results import JointReaction, PierForce, ResultPackage
 from .section import Material, Section
 from .structure import Axis, Level, Node
 from .user import User
@@ -41,4 +42,7 @@ __all__ = [
     "WallDesign",
     "FootingDesign",
     "ElementDesign",
+    "ResultPackage",
+    "PierForce",
+    "JointReaction",
 ]

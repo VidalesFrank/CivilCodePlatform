@@ -64,6 +64,17 @@ def test_design_types(client):
     assert client.get("/api/v1/design-types/nope").status_code == 404
 
 
+def test_design_types_incluyen_requisitos(client):
+    """Cada tipo dice qué datos y qué tablas ETABS necesita (panel «Datos requeridos» de la web)."""
+    by = {t["element_type"]: t for t in client.get("/api/v1/design-types").json()}
+    assert all(by[t]["requirements"] for t in by)
+    tablas = {tbl for r in by["column"]["requirements"] for tbl in (r.get("etabs_tables") or [])}
+    assert "Element Forces - Columns" in tablas
+    tablas_muro = {tbl for r in by["wall"]["requirements"] for tbl in (r.get("etabs_tables") or [])}
+    assert "Pier Forces" in tablas_muro
+    assert client.get("/api/v1/design-types/footing").json()["requirements"]
+
+
 def test_create_run_get_rerun_delete(client, model):
     base = f"/api/v1/projects/{model.project_id}/element-designs"
     body = {

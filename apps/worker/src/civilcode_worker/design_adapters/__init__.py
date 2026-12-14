@@ -22,7 +22,7 @@ from .base import (
 )
 from .manual import ManualAdapter
 
-_SKIP = {"base", "manual"}
+_SKIP = {"base", "manual", "requirements"}
 
 for _m in pkgutil.iter_modules(__path__):
     if _m.name not in _SKIP and not _m.name.startswith("_"):
@@ -38,7 +38,18 @@ def adapter_for(element_type: str, *, manual: bool = False) -> DesignAdapter:
     return ManualAdapter(element_type)
 
 
+def requirements_for(element_type: str):
+    """Requisitos del tipo: los del adapter de modelo, o los de entrada manual."""
+    return adapter_for(element_type).requirements
+
+
+def manual_requirements_for(element_type: str):
+    return ManualAdapter(element_type).requirements
+
+
 __all__ = [
+    "manual_requirements_for",
+    "requirements_for",
     "AdapterContext",
     "AdapterError",
     "BuiltInput",

@@ -242,6 +242,9 @@ class CanonicalModelBuilder:
                 "x": x, "y": y, "z": z,
                 "story": story,
                 "is_restrained": label in restrained_joints,
+                # etiqueta de punto ETABS (Object Label): con Story identifica el nudo en
+                # tablas de resultados (Joint Reactions)
+                "object_label": _safe_str(row.get("Object Label", "")),
             }
 
             if story:

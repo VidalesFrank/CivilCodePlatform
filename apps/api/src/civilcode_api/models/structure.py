@@ -45,6 +45,9 @@ class Node(Base):
         ForeignKey("levels.id", ondelete="SET NULL"), nullable=True
     )
     tag: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    # Etiqueta de punto ETABS (Object Label del .e2k, p. ej. "12"); con el piso identifica el
+    # nudo en tablas de resultados (Joint Reactions). None en revisiones importadas antes.
+    label: Mapped[str | None] = mapped_column(String(64), nullable=True)
     x: Mapped[float] = mapped_column(Float, nullable=False)
     y: Mapped[float] = mapped_column(Float, nullable=False)
     z: Mapped[float] = mapped_column(Float, nullable=False)

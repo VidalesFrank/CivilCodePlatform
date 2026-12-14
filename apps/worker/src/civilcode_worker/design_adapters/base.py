@@ -26,6 +26,9 @@ Parámetros comunes (`ElementDesign.params`):
     combos: list[str]            combinaciones a usar (por defecto, todas las importadas)
     seismic_combos: list[str]    combinaciones sísmicas (por defecto se infiere del nombre)
     fc_MPa, fy_MPa, fyt_MPa      materiales (f'c por defecto del material ETABS; fy 420)
+    fc_default_MPa               f'c de los datos base del proyecto (respaldo si la sección no
+                                 trae material ETABS); fy_MPa, soil, Df_m y Aa también pueden
+                                 venir heredados de los datos base del proyecto
     input_overrides: dict        se fusiona (deep-merge) sobre la entrada JSON que arma el
                                  adapter antes de decodificarla: permite completar datos que
                                  el modelo no trae (p. ej. `slenderness`, `delta_u_m`).
@@ -78,6 +81,7 @@ class AdapterContext:
     db: Session
     row: ElementDesign
     spec: TypeSpec
+    _combo_classes: Any = field(default=None, repr=False)
 
     @property
     def params(self) -> dict[str, Any]:
@@ -96,12 +100,23 @@ class AdapterContext:
     def scope(self) -> dict[str, Any]:
         return dict(self.row.scope or {})
 
+    def combo_classes(self):
+        """Clasificación de combinaciones del .e2k de la revisión (vacía si no hay definiciones)."""
+        if self._combo_classes is None:
+            from civilcode_worker.services.load_definitions import ComboClasses, load_combo_classes
+
+            rev = self.row.building_revision_id
+            self._combo_classes = load_combo_classes(self.db, rev) if rev is not None else ComboClasses({}, {})
+        return self._combo_classes
+
 
 class DesignAdapter:
     element_type: ClassVar[str] = ""
     source: ClassVar[str] = "model"  # "model" | "manual"
     description: ClassVar[str] = ""
     params_doc: ClassVar[dict[str, str]] = {}
+    # «Datos requeridos» (ver design_adapters.requirements); el semáforo los evalúa por id.
+    requirements: ClassVar[tuple[Any, ...]] = ()
 
     def plan(self, ctx: AdapterContext) -> list[DesignUnit]:  # pragma: no cover - interfaz
         raise NotImplementedError
@@ -222,7 +237,8 @@ def local_axis_angle(el: Element) -> float:
 def materials_json(db: Session, sec: Section | None, params: dict[str, Any], notes: list[str]) -> dict[str, Any]:
     """`engine.design.common.materials.Materials` en JSON.
 
-    f'c: `params.fc_MPa` o el material ETABS de la sección (nunca se supone).
+    f'c: `params.fc_MPa` (forzado por el usuario) > material ETABS de la sección >
+         `params.fc_default_MPa` (heredado de los datos base del proyecto); nunca se supone.
     fy: `params.fy_MPa` o 420 MPa (el import de ETABS no trae el acero de refuerzo; se anota).
     """
     fc = params.get("fc_MPa")
@@ -230,8 +246,14 @@ def materials_json(db: Session, sec: Section | None, params: dict[str, Any], not
         mat = db.get(Material, sec.material_id)
         if mat is not None and mat.fc:
             fc = float(mat.fc)
+    if fc is None and params.get("fc_default_MPa") is not None:
+        fc = params["fc_default_MPa"]
+        notes.append(f"f'c = {float(fc):g} MPa de los datos base del proyecto (la sección no trae material ETABS con f'c)")
     if fc is None:
-        raise AdapterError("f'c desconocido: la sección no tiene material con f'c; indique params.fc_MPa")
+        raise AdapterError(
+            "f'c desconocido: la sección no tiene material con f'c y el proyecto no define f'c para este tipo; "
+            "indique params.fc_MPa"
+        )
     fy = params.get("fy_MPa")
     if fy is None:
         fy = 420.0
@@ -308,15 +330,37 @@ def combo_key(output_case: str, step_type: str) -> str:
     return f"{output_case} ({st})" if st else output_case
 
 
-def seismic_resolver(params: dict[str, Any], notes: list[str]):
-    """Devuelve f(combo) → bool. Explícito con `params.seismic_combos`; si no, por nombre."""
+def seismic_resolver(params: dict[str, Any], notes: list[str], ctx: AdapterContext | None = None):
+    """Devuelve f(combo) → bool.
+
+    1. `params.seismic_combos` explícito.
+    2. Clasificación de las combinaciones del `.e2k` (automática + correcciones del usuario,
+       ver `engine.building.load_combinations`): una combinación es sísmica si contiene un
+       patrón sísmico o un caso espectral / de historia en el tiempo.
+    3. Respaldo: heurística por nombre (Sismo/Sx/Ex/EQ/espectro…), con nota.
+    """
     explicit = params.get("seismic_combos")
     if explicit is not None:
         sset = set(explicit)
         return lambda c: c in sset or c.rsplit(" (", 1)[0] in sset
+    classes = ctx.combo_classes() if ctx is not None else None
+    if classes:
+        notes.append(
+            "Combinaciones sísmicas según las definiciones de carga del .e2k (patrón sísmico o caso "
+            "espectral; clasificación corregible por el usuario)"
+        )
+
+        def _by_class(c: str) -> bool:
+            cl = classes.get(c)
+            if cl is not None:
+                return bool(cl.get("seismic"))
+            notes.append(f"'{c}' no está en las definiciones del .e2k: sísmica inferida por el nombre")
+            return looks_seismic(c)
+
+        return _by_class
     notes.append(
-        "Combinaciones sísmicas inferidas por el nombre (sismo/Sx/Ex/EQ/espectro…); "
-        "fíjelas con params.seismic_combos"
+        "Combinaciones sísmicas inferidas por el nombre (sismo/Sx/Ex/EQ/espectro…): el modelo no trae "
+        "definiciones de combinaciones del .e2k; fíjelas con params.seismic_combos"
     )
     return looks_seismic
 

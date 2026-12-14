@@ -23,6 +23,18 @@ class ManualAdapter(DesignAdapter):
     def __init__(self, element_type: str = "") -> None:
         self.element_type = element_type  # type: ignore[misc]
 
+    @property
+    def requirements(self):  # type: ignore[override]
+        from civilcode_api.engine_bridge.catalog import get_spec
+
+        from .requirements import manual_requirements
+
+        try:
+            demands_required = get_spec(self.element_type).demands_required
+        except (ValueError, LookupError):
+            demands_required = True
+        return manual_requirements(self.element_type, demands_required)
+
     def plan(self, ctx: AdapterContext) -> list[DesignUnit]:
         row = ctx.row
         if row.manual_input is None:
