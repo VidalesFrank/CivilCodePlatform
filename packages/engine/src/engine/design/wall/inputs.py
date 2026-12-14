@@ -92,6 +92,35 @@ class PierGroup:
 
 
 @dataclass(frozen=True)
+class BuildingUse:
+    """Datos de la edificación para la excepción de cuantías de C.21.9.2.2.
+
+    use_group: Grupo de Uso según A.2.5.1 ("I" ocupación normal, "II", "III", "IV").
+    stories: número de pisos de la edificación.
+    housing_only: destinada exclusivamente a vivienda.
+    """
+
+    use_group: Literal["I", "II", "III", "IV"]
+    stories: int
+    housing_only: bool
+
+    def __post_init__(self) -> None:
+        if self.use_group not in ("I", "II", "III", "IV"):
+            raise WallInputError(f"Grupo de Uso {self.use_group!r} no existe (A.2.5.1: I, II, III o IV)")
+        if self.stories < 1:
+            raise WallInputError("stories debe ser ≥ 1")
+
+    @property
+    def c21922(self) -> bool:
+        """C.21.9.2.2: Grupo de Uso I (A.2.5.1.4), hasta tres pisos y solo vivienda."""
+        return self.use_group == "I" and self.stories <= 3 and self.housing_only
+
+    def describe(self) -> str:
+        return (f"Grupo de Uso {self.use_group}, {self.stories} pisos, "
+                f"{'solo vivienda' if self.housing_only else 'no exclusivamente vivienda'}")
+
+
+@dataclass(frozen=True)
 class WallDemand(Demand):
     """Demanda de muro ligada a un piso. `location`: 'top' | 'bottom' | '' (estación del pier)."""
 
@@ -115,6 +144,7 @@ class WallDesignInput:
     pier_group: PierGroup | None = None
     biaxial: bool = False  # incluir M2 (fuera del plano) con check_biaxial del núcleo
     fy_mesh_MPa: float | None = None  # reservado (malla 490 MPa): el núcleo P-M usa un único fy
+    building: BuildingUse | None = None  # C.21.9.2.2; None = no declarada ⇒ no se aplica la excepción
 
     def __post_init__(self) -> None:
         if not self.sections:

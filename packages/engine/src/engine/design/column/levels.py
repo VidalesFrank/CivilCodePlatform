@@ -4,6 +4,15 @@ Es la traducción literal de la tabla "Matriz de requisitos por nivel de disipac
 docs/engineering/methodology/02_columnas.md §12. Todos los archivos del módulo leen de aquí:
 no hay ramas "DES o no-DES" en el resto del código. Artículos y números de ecuación
 contrastados con el texto oficial NSR-10 (Título C, 2026-12-14).
+
+DMO tiene DOS juegos de reglas por C.21.3.2: si la carga axial mayorada de compresión del
+elemento Pu ≤ Ag·f'c/10, el detallado es el de C.21.3.4 (`DMO_LOW_AXIAL`); si es mayor, el de
+C.21.3.5 (`RULES[DMO]`). `frame_rules()` elige el juego explícitamente con el Pu máximo de las
+combinaciones. C.21.3.3 (cortante) y C.21.3.6 (columna fuerte – viga débil) rigen ambos.
+
+DMI: C.21.2.3 exige diseñar a cortante según C.21.3.3 las columnas con ln ≤ 5·c1 (c1 = dimensión
+de la columna en la dirección de la luz para la que se determinan los momentos, C.2): se evalúa
+por eje de cortante en `shear.capacity_shear` (regla `short_mn_or_amplified_e`).
 """
 
 from __future__ import annotations
@@ -15,9 +24,11 @@ from typing import Literal
 from ..common.hooks import HookKind
 from ..types import Dissipation
 
-SoRule = Literal["des", "dmo", "general"]
+SoRule = Literal["des", "dmo", "dmo_beam", "general"]
+LoRule = Literal["column", "beam_2h"]
 SpliceZone = Literal["mid_half", "outside_lo", "any"]
-CapacityRule = Literal["mpr", "mn_or_amplified_e", "none"]
+# short_mn_or_amplified_e: C.21.3.3 solo en los ejes con ln ≤ short_column_ratio·c1 (DMI, C.21.2.3)
+CapacityRule = Literal["mpr", "mn_or_amplified_e", "short_mn_or_amplified_e", "none"]
 
 
 @dataclass(frozen=True)
@@ -34,7 +45,7 @@ class LevelRules:
     lo_clause: str
     so_rule: SoRule
     so_clause: str
-    s_mid_rule: Literal["des", "dmo", "general"]
+    s_mid_rule: Literal["des", "dmo", "dmo_beam", "general"]
     s_mid_clause: str
     # confinamiento
     ash: tuple[float, float] | None  # (coef. con (Ag/Ach − 1), coef. mínimo) o None
@@ -59,6 +70,9 @@ class LevelRules:
     scwb_factor: float | None
     scwb_clause: str
     scwb_alt_note: str  # alternativa normativa si no se cumple (no la aplica el motor)
+    lo_rule: LoRule = "column"  # column: max(h, ln/6, lo_abs_min); beam_2h: 2h (C.21.3.4.6)
+    short_column_ratio: float | None = None  # DMI C.21.2.3: ln ≤ 5·c1
+    variant: str = ""  # juego de reglas dentro del nivel (DMO: C.21.3.4 o C.21.3.5 por C.21.3.2)
 
 
 RULES: dict[Dissipation, LevelRules] = {
@@ -96,6 +110,7 @@ RULES: dict[Dissipation, LevelRules] = {
         scwb_factor=1.2, scwb_clause="C.21.3.6.2 (C.21-4)",
         scwb_alt_note="Si no cumple: C.21.3.6.3 (despreciar resistencia y rigidez de la columna, confinarla "
                       "en toda su altura hasta la cimentación; máximo 10 % de las columnas del piso)",
+        variant="C.21.3.2: Pu > Ag·f'c/10 ⇒ C.21.3.5",
     ),
     Dissipation.DMI: LevelRules(
         level=Dissipation.DMI,
@@ -108,7 +123,9 @@ RULES: dict[Dissipation, LevelRules] = {
         rho_s_hoop_coef=None, c10_5_for_hoops=False, rho_s_clause="C.10.9.3",
         hx_max_mm=math.inf, hx_clause="C.7.10.5.3",
         hook_required=HookKind.TIE_90, hook_clause="C.7.1.3",
-        capacity="none", capacity_clause="C.11 (solo cortante del análisis)",
+        capacity="short_mn_or_amplified_e",
+        capacity_clause="C.21.2.3 → C.21.3.3 (solo ejes con ln ≤ 5·c1; si no, C.11 con el cortante del análisis)",
+        short_column_ratio=5.0,
         vc_zero_in_lo=False, phi_060="no",
         splice_zone="any", splice_confined=False, splice_clause="C.12.15.1, C.12.17",
         scwb_factor=None, scwb_clause="—", scwb_alt_note="",
@@ -116,8 +133,60 @@ RULES: dict[Dissipation, LevelRules] = {
 }
 
 
-def rules(level: Dissipation) -> LevelRules:
+# DMO con Pu ≤ Ag·f'c/10 (C.21.3.2 → C.21.3.4, detallado de elemento de pórtico tipo viga).
+# Interpretación CivilCode del traslado a columna: h = mayor dimensión de la sección (2h de
+# C.21.3.4.6) y d = la menor altura efectiva (d/4 y d/2): ambas conservadoras. La cuantía sigue
+# C.10.9.1 (la columna sigue siendo elemento a compresión; C.21.3.4.3 se formula para el refuerzo
+# superior e inferior de una viga) y C.7.10.5.2 se mantiene como tope fuera de 2h.
+DMO_LOW_AXIAL = LevelRules(
+    level=Dissipation.DMO,
+    dims_min_mm=200.0, dims_aspect_min=None, dims_clause="C.21.3.2 → C.21.3.4.1",
+    rho_clause="C.10.9.1 (C.21.3.2 → C.21.3.4)",
+    lo_abs_min_mm=0.0, lo_clause="C.21.3.2 → C.21.3.4.6 (2h)", lo_rule="beam_2h",
+    so_rule="dmo_beam", so_clause="C.21.3.2 → C.21.3.4.6(a)-(d)",
+    s_mid_rule="dmo_beam", s_mid_clause="C.21.3.2 → C.21.3.4.8, C.7.10.5.2",
+    ash=None, ash_clause="—",
+    rho_s_hoop_coef=None, c10_5_for_hoops=False, rho_s_clause="C.10.9.3",
+    hx_max_mm=math.inf, hx_clause="C.21.3.4.7 → C.7.10.5.3",
+    hook_required=HookKind.SEISMIC, hook_clause="C.21.3.4.6 (estribos cerrados de confinamiento), C.21.3.4.8",
+    capacity="mn_or_amplified_e", capacity_clause="C.21.3.3",
+    vc_zero_in_lo=False, phi_060="yes",
+    splice_zone="any", splice_confined=False, splice_clause="C.21.3.4.5 (no en el nudo), C.12.15.1",
+    scwb_factor=1.2, scwb_clause="C.21.3.6.2 (C.21-4)",
+    scwb_alt_note=RULES[Dissipation.DMO].scwb_alt_note,
+    variant="C.21.3.2: Pu ≤ Ag·f'c/10 ⇒ C.21.3.4",
+)
+
+Level = Dissipation | LevelRules
+
+
+def rules(level: Level) -> LevelRules:
+    """Reglas del nivel. Acepta un `LevelRules` ya resuelto (p. ej. el de `frame_rules`)."""
+    if isinstance(level, LevelRules):
+        return level
     return RULES[Dissipation(level)]
+
+
+def dmo_axial_limit_kN(Ag_mm2: float, fc_MPa: float) -> float:
+    """C.21.3.2: Ag·f'c/10 (kN)."""
+    return Ag_mm2 * fc_MPa / 10.0 / 1e3
+
+
+def frame_rules(level: Dissipation, Pu_max_kN: float, Ag_mm2: float, fc_MPa: float) -> LevelRules:
+    """Juego de reglas del elemento según el nivel y, en DMO, según C.21.3.2.
+
+    DES: C.21.6 (siempre). DMO: C.21.3.5 si Pu,max > Ag·f'c/10; C.21.3.4 si no. DMI: C.21.2/C.7.
+    """
+    match Dissipation(level):
+        case Dissipation.DES:
+            return RULES[Dissipation.DES]
+        case Dissipation.DMO:
+            if Pu_max_kN > dmo_axial_limit_kN(Ag_mm2, fc_MPa):
+                return RULES[Dissipation.DMO]
+            return DMO_LOW_AXIAL
+        case Dissipation.DMI:
+            return RULES[Dissipation.DMI]
+    raise ValueError(f"Nivel de disipación desconocido: {level}")
 
 
 _HOOK_RANK = {HookKind.TIE_90: 0, HookKind.TIE_135: 1, HookKind.SEISMIC: 2}

@@ -108,3 +108,18 @@ def test_corte_de_barras_del_vastago(des):
     if r.stem_cutoff_m is not None:
         for cid in ("RW-STEM-CUT", "RW-STEM-CUT-V", "RW-STEM-CUT-LD"):
             assert by_id(des, cid).passes
+
+
+@pytest.mark.parametrize("level", ["DES", "DMO", "DMI"])
+def test_b245_sin_h_por_defecto_en_los_tres_niveles(level):
+    """R3 no varía con el nivel: la memoria lista B.2.4-5 = 1.2D + 1.0L + 1.0E (sin H, NSR-10 literal);
+    con company["rw_b245_gamma_H"] = 1.6 [EMPRESA] aparece «+1.6H» y el diseño no puede ser menos exigente
+    (el conjunto de combinaciones solo crece en efecto)."""
+    base = design(wall(), level)
+    combos = next(t for t in base.trace if t.title == "Combinaciones mayoradas").equation
+    assert "1.2D+1.0L+1.0E [B.2.4-5]" in combos and "1.2D+1.0L+1.6H+1.0E" not in combos
+    emp = design(wall(), level, company={"rw_b245_gamma_H": 1.6})
+    combos_e = next(t for t in emp.trace if t.title == "Combinaciones mayoradas").equation
+    assert "1.2D+1.0L+1.6H+1.0E" in combos_e and "[EMPRESA]" in combos_e
+    g0, g1 = base.reinforcement.geometry, emp.reinforcement.geometry
+    assert g1.B_m >= g0.B_m - 1e-9

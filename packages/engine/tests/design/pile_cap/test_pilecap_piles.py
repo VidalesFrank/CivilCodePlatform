@@ -66,7 +66,7 @@ def test_g4_seccion_del_pilote():
     assert ax.capacity == pytest.approx(2874.1, rel=0.01)
     assert ax.value == pytest.approx(1.437, rel=0.01)
     assert cs["pile[G4].axial.tension"].value == pytest.approx(451.3 / 200, rel=1e-3)
-    # ρ = 0.42 %: ARCO solo advertía contra el 1 % de columnas; aquí ρmin = 0.5 % (C.10.8.4) no cumple
+    # ρ = 0.42 %: ARCO solo advertía contra el 1 % de columnas; aquí ρmin = 0.5 % (Tabla C.15.11-1, DES) no cumple
     assert not cs["pile[G4].long.rho_min"].passes
     assert any("sin refuerzo transversal" in w for w in out.warnings)
 

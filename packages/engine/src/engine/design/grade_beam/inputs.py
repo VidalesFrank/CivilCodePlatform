@@ -11,9 +11,9 @@ columna "j" (x = span_m). Convención de `engine.design.Demand` para esta viga:
     station_m = x (m)
 
 Tres orígenes de demanda, todos EXPLÍCITOS (nunca se inventan cargas):
-1. `tie`: fuerza de amarre sísmica T = 0.25·Aa·Pu (C.15.13.1(a) → A.3.6.4.2; pendiente: Título A
-   no disponible para confirmar el coeficiente), en
-   tracción y en compresión. Obligatoria salvo renuncia explícita (`tie_waiver`).
+1. `tie`: fuerza de amarre sísmica T = 0.25·Aa·Pu (C.15.13.1(a) → A.3.6.4.2), en tracción y en
+   compresión, en los tres niveles y en toda zona de amenaza. Obligatoria salvo renuncia explícita
+   (`tie_waiver`).
 2. `strap`: viga de enlace (strap) de una zapata medianera excéntrica en x = 0 — equilibrio
    con la zapata excéntrica, reacciones y diagramas M/V por combinación mayorada.
 3. `settlement`: asentamiento diferencial Δ entre los extremos (dato del estudio de suelos)
@@ -47,11 +47,17 @@ class GradeBeamGeometry:
 
 @dataclass(frozen=True)
 class TieForce:
-    """Fuerza de amarre C.15.13.1(a) → A.3.6.4.2: T = 0.25·Aa·Pu,max (pendiente: Título A no disponible).
+    """Fuerza de amarre C.15.13.1(a) → A.3.6.4.2: T = 0.25·Aa·Pu,max.
+
+    A.3.6.4.2 pide resistir en tracción o compresión una fuerza no menor de 0.25·Aa veces la "carga
+    vertical total" del elemento de cimentación más cargado de los que la viga interconecta, además
+    de las fuerzas que le transmita la superestructura. El numeral no dice si esa carga es mayorada:
+    CivilCode usa la MAYORADA (cota superior; la fuerza resultante es de nivel de resistencia,
+    A.3.6.2) — interpretación conservadora; el ingeniero puede entregar la de servicio si lo justifica.
 
     Aa: coeficiente de aceleración pico efectiva (A.2.2, adimensional; ARCO lo rotulaba "m²").
-    Pu_max_column_kN: carga axial MAYORADA de la columna más cargada de las que conecta la viga.
-    factor: 0.25 por defecto (coeficiente del numeral; cambiarlo es decisión del ingeniero).
+    Pu_max_column_kN: carga vertical MAYORADA del elemento (columna) más cargado de los que conecta.
+    factor: 0.25 = mínimo de A.3.6.4.2; solo puede aumentarse.
     """
 
     Aa: float
@@ -61,6 +67,8 @@ class TieForce:
     def __post_init__(self) -> None:
         if not 0.0 < self.Aa <= 0.6:
             raise ValueError(f"Aa = {self.Aa} fuera de rango (0, 0.6]: Aa es adimensional (A.2.2), no un área")
+        if self.factor < 0.25:
+            raise ValueError(f"factor = {self.factor} < 0.25: A.3.6.4.2 fija T ≥ 0.25·Aa·P (mínimo normativo)")
         if self.Pu_max_column_kN <= 0:
             raise ValueError("Pu de la columna más cargada debe ser > 0 (mayorada, kN)")
 

@@ -57,10 +57,8 @@ def test_design_cumple_en_los_tres_niveles(lv):
     inp_h = replace(_inp(), geometry=_inp().geometry.with_thickness(d.thickness_m))
     again = MODULE.check(inp_h, d.reinforcement, DS, opts)
     assert again.status == r.status
-    if lv == "DMI":
-        assert "pile[P60].conf.zone_length" not in ids
-    else:
-        assert "pile[P60].conf.zone_length" in ids
+    # Tabla C.15.11-1: zona superior en los tres niveles; esfuerzos axiales C.15.11.3 por tipo de pilote
+    assert {"pile[P60].conf.zone_length", "pile[P60].axial.service_gravity", "pile[P60].fc_min"} <= ids
 
 
 def test_mas_carga_mas_espesor():
@@ -107,3 +105,11 @@ def test_errores_por_demandas_faltantes():
         MODULE.design(_inp(), DemandSet((Demand("U1", P=100),)), DesignOptions())
     with pytest.raises(ValueError, match="MAYORADAS"):
         MODULE.design(_inp(), DemandSet((Demand("S1", P=100),)), DesignOptions())
+
+
+@pytest.mark.parametrize("lv", ["DES", "DMO", "DMI"])
+def test_fuerza_de_amarre_reportada_con_aa(lv):
+    """A.3.6.4.2: F = 0.25·Aa·Pu,máx = 0.25·0.20·4200 = 210.0 kN (Pu,máx de U1)."""
+    r = MODULE.design(_inp(Aa=0.20), DS, DesignOptions(dissipation=Dissipation(lv)))
+    step = next(t for t in r.trace if t.title == "Vigas de amarre")
+    assert "A.3.6.4.2" in step.clause and "210.0 kN" in step.result

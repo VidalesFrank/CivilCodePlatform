@@ -33,10 +33,37 @@ U1 = ultimate_combos(False)[0]  # 1.2D + 1.6L + 1.6H
 
 
 def test_combinaciones_b24():
-    names = [c.name for c in ultimate_combos(True)]
-    assert names == ["1.2D+1.6L+1.6H", "1.2D+1.6L(lat)+1.6H", "1.2D+1.0L+1.6H+1.0E",
-                     "1.2D+1.0L(lat)+1.6H+1.0E", "0.9D+1.6H+1.0E"]
-    assert all(c.H == 1.6 for c in ultimate_combos(True))
+    """NSR-10 B.2.4.2: B.2.4-2 = 1.2D + 1.6(L + H); B.2.4-5 = 1.2D + 1.0E + 1.0L (sin H);
+    B.2.4-7 = 0.9D + 1.0E + 1.6H (B.2.4.2.5: H se anula solo si neutraliza E; el empuje activo suma)."""
+    cs = ultimate_combos(True)
+    assert [c.name for c in cs] == ["1.2D+1.6L+1.6H", "1.2D+1.6L(lat)+1.6H", "1.2D+1.0L+1.0E",
+                                    "1.2D+1.0L(lat)+1.0E", "0.9D+1.6H+1.0E"]
+    assert [c.H for c in cs] == [1.6, 1.6, 0.0, 0.0, 1.6]
+    assert [c.clause.split(" ")[0] for c in cs] == ["B.2.4-2"] * 2 + ["B.2.4-5"] * 2 + ["B.2.4-7"]
+
+
+def test_combinaciones_b245_con_h_es_opcion_de_empresa():
+    """company["rw_b245_gamma_H"] = 1.6 [EMPRESA] suma 1.6H a B.2.4-5 (antes era el comportamiento fijo)."""
+    from engine.design.retaining_wall.analysis import b245_gamma_h
+    assert b245_gamma_h({}) == 0.0 and b245_gamma_h(None) == 0.0
+    g = b245_gamma_h({"rw_b245_gamma_H": 1.6})
+    cs = ultimate_combos(True, g)
+    assert [c.name for c in cs][2:4] == ["1.2D+1.0L+1.6H+1.0E", "1.2D+1.0L(lat)+1.6H+1.0E"]
+    assert all(c.H == 1.6 for c in cs)
+    assert "[EMPRESA]" in cs[2].clause
+    with pytest.raises(ValueError):
+        b245_gamma_h({"rw_b245_gamma_H": -1.0})
+
+
+@pytest.mark.parametrize("gamma, Vu", [
+    # Seismic(kh = 0) ⇒ E = 0; sin sobrecarga. Vu en la base del vástago = γH·½·γ·Ka·H² con Ka = 1/3:
+    (0.0, 0.0),  # B.2.4-5 literal: solo 1.2D (vertical) ⇒ Vu = 0
+    (1.0, 38.88),  # 1.0·½·18·3.6²/3 = 38.88 kN/m
+    (1.6, 62.208),  # 1.6·½·18·3.6²/3 = 62.208 kN/m (= B.2.4-2 sin L)
+])
+def test_b245_empuje_estatico_en_el_vastago(gamma, Vu):
+    c = ultimate_combos(True, gamma)[2]
+    assert stem_demand(M, c, 3.6)[1] == pytest.approx(Vu, rel=REL, abs=1e-9)
 
 
 def test_vastago_en_la_base():

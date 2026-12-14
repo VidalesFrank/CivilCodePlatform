@@ -185,11 +185,74 @@ def test_capacidad_dmo_e_amplificado_menor():
     assert lo.demand == pytest.approx(150.0)
 
 
-def test_capacidad_dmi_no_aplica():
-    """DMI: solo cortante del análisis (C.11); sin Ve por capacidad."""
-    c = _ids(_s2(DMI))
-    assert not any(k.startswith("col.shear.capacity") for k in c)
+@pytest.mark.parametrize("level,ln,cap2", [
+    (DES, 3000.0, True), (DES, 3100.0, True),  # C.21.6.5.1 siempre
+    (DMO, 3000.0, True), (DMO, 3100.0, True),  # C.21.3.3 siempre
+    (DMI, 3000.0, True), (DMI, 3100.0, False),  # C.21.2.3: solo si ln ≤ 5·c1
+])
+def test_capacidad_columna_corta_por_nivel(level, ln, cap2):
+    """400(t2)×600(t3): para V2 (luz en y) c1 = t3 = 600 ⇒ 5·c1 = 3 000 mm; para V3 c1 = 400 ⇒ 2 000.
+    DMI con ln = 3 000 ≤ 3 000 ⇒ C.21.2.3 → C.21.3.3 en el eje 2 (no en el 3: 3 000 > 2 000);
+    con ln = 3 100 > 3 000 solo el cortante del análisis (C.11). DES y DMO lo exigen siempre."""
+    geom = ColumnGeometry.rect(400, 600, ln)
+    c = _ids(_check(level, geom=geom, lb=S2, tb=TransverseBars("#3", 100, 150, 2, 3), ds=S2_DS, cover=37.8))
+    assert ("col.shear.capacity_lo.2" in c) is cap2
+    assert ("col.shear.capacity_lo.3" in c) is (level != DMI)
     assert "col.shear.2" in c
+
+
+def test_capacidad_dmi_columna_corta_valores():
+    """DMI, ln = 3 000 = 5·c1: Ve = (a) 2·Mn/ln = 2·325.5/3.0 = 217.0 kN (mismo Mn a mano que en DMO);
+    Vc = 194.29 kN (no es 0), Vs = 3·71·420·540/100 = 483.08 kN, φ = 0.75 (C.9.3.4 no rige DMI)
+    ⇒ φVn = 508.03 kN. Con (b) = 150 kN entregado, Ve = min(217.0, 150) = 150 kN."""
+    lo = _ids(_s2(DMI))["col.shear.capacity_lo.2"]
+    assert lo.demand == pytest.approx(217.03, rel=0.01)
+    assert lo.capacity == pytest.approx(0.75 * (194.29 + 483.08), rel=1e-3)
+    assert "C.21.2.3" in lo.clause and "C.21.2.3" in lo.equation
+    assert _ids(_s2(DMI, shear_amplified_e_v2_kN=150.0))["col.shear.capacity_lo.2"].demand == pytest.approx(150.0)
+
+
+# ------------------------------------------------------------------ alcance DMO C.21.3.2
+@pytest.mark.parametrize("level,P,expect", [
+    # S1 400×600, Ag·f'c/10 = 240 000·28/10 = 672 kN.
+    (DES, 600.0, {"lo": 600.0, "so": 100.0, "smid": 114.6, "dims": 300.0, "ash": True}),  # C.21.6 siempre
+    # DMO Pu = 600 ≤ 672 ⇒ C.21.3.4: lo = 2h = 1 200; d = 400 − 59.05 = 340.95;
+    # so = min(d/4 = 85.24, 8·19.1 = 152.8, 24·9.5 = 228, 300) = 85.24; fuera s = min(d/2 = 170.48, 305.6)
+    (DMO, 600.0, {"lo": 1200.0, "so": 85.2375, "smid": 170.475, "dims": 200.0, "ash": False}),
+    # DMO Pu = 700 > 672 ⇒ C.21.3.5: lo = max(600, 500, 500) = 600; so = 400/3; fuera 2·s(lo) = 200
+    (DMO, 700.0, {"lo": 600.0, "so": 400 / 3, "smid": 200.0, "dims": 250.0, "ash": True}),
+    (DMI, 600.0, {"lo": None, "so": 305.6, "smid": 305.6, "dims": None, "ash": False}),  # C.7.10.5.2
+])
+def test_alcance_c2132_por_nivel(level, P, expect):
+    ds = DemandSet((Demand("G", 0, P, V2=50, V3=30, M3=60, M2=30),))
+    res = _check(level, ds=ds)
+    c = _ids(res)
+    if expect["lo"] is None:
+        assert "col.conf.lo" not in c
+    else:
+        assert c["col.conf.lo"].demand == pytest.approx(expect["lo"])
+    assert c["col.conf.s_lo"].value == pytest.approx(100 / expect["so"], rel=1e-4)
+    assert c["col.conf.s_mid"].value == pytest.approx(100 / expect["smid"], rel=1e-4)
+    if expect["dims"] is None:
+        assert "col.dims.min" not in c
+    else:
+        assert c["col.dims.min"].demand == pytest.approx(expect["dims"])
+    assert ("col.conf.ash_x" in c) is expect["ash"]
+    if level == DMO:
+        step = next(t for t in res.trace if t.clause == "C.21.3.2")
+        assert ("C.21.3.4" if P <= 672 else "C.21.3.5") in step.result
+        sp = res.reinforcement.splice
+        assert (sp.zone_start_mm, sp.zone_end_mm) == ((0.0, 3000.0) if P <= 672 else (750.0, 2250.0))
+        assert ("col.conf.hx" in c) is (P > 672)  # C.21.3.5.8 sí; C.21.3.4.7 → C.7.10.5.3 no
+
+
+@pytest.mark.parametrize("P,variant", [(672.0, "C.21.3.4"), (672.01, "C.21.3.5")])
+def test_umbral_c2132_dmo(P, variant):
+    """C.21.3.2: C.21.3.4 cuando Pu NO excede Ag·f'c/10 = 672 kN (igualdad incluida)."""
+    from engine.design.column.levels import frame_rules
+    assert variant in frame_rules(DMO, P, 240_000.0, 28.0).variant
+    for lv in (DES, DMI):  # en DES y DMI el umbral no cambia las reglas
+        assert frame_rules(lv, P, 240_000.0, 28.0).variant == ""
 
 
 # ------------------------------------------------------------------ φ = 0.60 (C.9.3.4)
@@ -293,8 +356,28 @@ def test_e2e_diferencias_entre_niveles(e2e):
     assert "col.dims.aspect" not in ids[DMO]
     assert not ({"col.conf.hx", "col.scwb.3"} & ids[DMI])
     assert t[DMO].s_mid_mm <= 2 * t[DMO].s_lo_mm  # C.21.3.5.11
-    assert not any(i.startswith(("col.shear.capacity", "col.conf.ash", "col.conf.lo", "col.dims")) for i in ids[DMI])
+    assert not any(i.startswith(("col.conf.ash", "col.conf.lo", "col.dims")) for i in ids[DMI])
+    # C.21.2.3: ln = 2 600 ≤ 5·c1 = 5·600 (V2) ⇒ C.21.3.3 en el eje 2; 2 600 > 5·400 (V3) ⇒ no
+    assert "col.shear.capacity_mid.2" in ids[DMI] and "col.shear.capacity_mid.3" not in ids[DMI]
     assert {"col.conf.ash_x", "col.conf.lo", "col.dims.min"} <= ids[DMO]
     assert des.reinforcement.splice.zone_start_mm == 650.0
     assert dmo.reinforcement.splice.zone_start_mm == 650.0  # mitad central, C.21.3.5.3
     assert dmi.reinforcement.splice.zone_start_mm == 0.0
+
+
+def test_design_dmo_carga_axial_baja_c2134():
+    """design() en DMO con Pu,max = 400 ≤ Ag·f'c/10 = 672 kN usa C.21.3.4: lo = 2h = 2·600 = 1 200 mm
+    (redondeado a 50), gancho sísmico (C.21.3.4.8), sin Ash ni hx, traslapo en toda ln; check() lo reproduce."""
+    ds = DemandSet((Demand("1.2D+L+Ex", 0.0, 400, 80, 20, 0, 30, 120, True),
+                    Demand("1.2D+L+Ex", 2.6, 390, 80, 20, 0, -27, -108, True)))
+    inp = ColumnInput(ColumnGeometry.rect(400, 600, 2600), M28, shear_amplified_e_v2_kN=200.0,
+                      shear_amplified_e_v3_kN=100.0, scwb_sum_mnb_m3_kNm=100.0, scwb_sum_mnb_m2_kNm=80.0)
+    opts = DesignOptions(dissipation=DMO)
+    d = get("column").design(inp, ds, opts)
+    assert d.status == "ok", [x.id for x in d.checks if not x.passes]
+    t = d.reinforcement.transverse
+    assert t.lo_mm == 1200.0 and t.hook == HookKind.SEISMIC
+    ids = {x.id for x in d.checks}
+    assert not ({"col.conf.ash_x", "col.conf.hx"} & ids)
+    assert d.reinforcement.splice.zone_start_mm == 0.0
+    assert get("column").check(inp, d.reinforcement, ds, opts).checks == d.checks

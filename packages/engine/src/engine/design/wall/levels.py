@@ -30,6 +30,8 @@ class LevelRules:
     # refuerzo distribuido
     rho_min_model: Literal["C.21.9.2.1", "C.11.9.9"]
     rho_min_clause: str
+    c14_rho_exception: bool  # C.21.9.2.2: Grupo de Uso I, ≤ 3 pisos, solo vivienda ⇒ cuantías C.14.3
+    c14_rho_exception_clause: str
     rho_l_ge_rho_t: bool  # C.21.9.4.3 (hw/lw ≤ 2)
     curtains_by_shear: bool  # C.21.9.2.3 (Vu > 0.17λ√f'c·Acv)
     curtains_clause: str
@@ -64,6 +66,7 @@ def _des(tol: float) -> LevelRules:
         shear_model="C.21.9.4", shear_clause="C.21.9.4.1, C.21.9.4.4",
         phi_060=True, phi_clause="C.9.3.4(a)", pier_group_cap=True,
         rho_min_model="C.21.9.2.1", rho_min_clause="C.21.9.2.1",
+        c14_rho_exception=True, c14_rho_exception_clause="C.21.9.2.2 (A.2.5.1)",
         rho_l_ge_rho_t=True,
         curtains_by_shear=True, curtains_clause="C.21.9.2.3, C.14.3.4",
         spacing_model="C.21.9.2.1", spacing_clause="C.21.9.2.1, C.14.3.5",
@@ -100,6 +103,7 @@ def _dmo(co: dict[str, object]) -> LevelRules:
         phi_060=True, phi_clause="C.9.3.4(a)",  # C.9.3.4 rige estructuras DMO y DES
         pier_group_cap=True,
         rho_min_model="C.21.9.2.1", rho_min_clause=f"{DMO_REF} → C.21.9.2.1",
+        c14_rho_exception=True, c14_rho_exception_clause=f"{DMO_REF} → C.21.9.2.2 (A.2.5.1)",
         rho_l_ge_rho_t=True,
         curtains_by_shear=True, curtains_clause=f"{DMO_REF} → C.21.9.2.3, C.14.3.4",
         spacing_model="C.21.9.2.1", spacing_clause=f"{DMO_REF} → C.21.9.2.1, C.14.3.5",
@@ -125,6 +129,9 @@ def _dmi() -> LevelRules:
         shear_model="C.11.9", shear_clause="C.11.9.3, C.11.9.5, C.11.9.9",
         phi_060=False, phi_clause="C.9.3.2.3", pier_group_cap=False,
         rho_min_model="C.11.9.9", rho_min_clause="C.11.9.8, C.11.9.9, C.14.3",
+        # C.21.9.2.2 es excepción a C.21.9.2.1, que DMI no usa: sus mínimos ya son C.14.3 salvo
+        # cuando C.11.9.9 exige refuerzo por cortante, que la excepción no releva.
+        c14_rho_exception=False, c14_rho_exception_clause="no aplica (DMI: C.11.9.8-9, C.14.3)",
         rho_l_ge_rho_t=False,  # sustituido por la ec. de C.11.9.9.4
         curtains_by_shear=False, curtains_clause="C.14.3.4",
         spacing_model="C.11.9.9", spacing_clause="C.11.9.9.3, C.11.9.9.5, C.14.3.5",

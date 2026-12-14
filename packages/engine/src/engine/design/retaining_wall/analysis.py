@@ -8,9 +8,12 @@ f·Ep)/ΣH, e = B/2 − x̄, presión lineal o triangular de Meyerhof sobre la l
 La sobrecarga viva NO es estabilizante (B-M5): sus componentes verticales se excluyen de
 volcamiento y deslizamiento; para presión de contacto se toma el peor de con/sin sobrecarga.
 
-Diseño interno (B.2.4.2; H con 1.6 donde suma). B.2.4-2 y B.2.4-7 traen H; B.2.4-5 de NSR-10
-(1.2D + 1.0E + 1.0L) NO incluye H: sumarle 1.6H es una extensión (pendiente: decisión del
-ingeniero; omitir el empuje estático en sismo no es razonable para un muro). La reacción del suelo
+Diseño interno (B.2.4.2). De las combinaciones con H, B.2.4-2 (1.6H) y B.2.4-7 (0.9D + 1.0E + 1.6H)
+lo traen; B.2.4-5 (1.2D + 1.0E + 1.0L) NO incluye H (verificado contra el texto oficial, 2026-12-14),
+y B.2.4.2.5 solo regula H en B.2.4-6/-7 (factor 0 si H neutraliza W o E; aquí el empuje activo suma
+con E, así que B.2.4-7 conserva 1.6H). El caso sísmico con empuje estático lo cubre B.2.4-7.
+Por defecto se aplica B.2.4-5 literal (γH = 0); `company["rw_b245_gamma_H"]` permite sumar γH·H a
+B.2.4-5 como criterio [EMPRESA] (p. ej. 1.6, práctica tipo ASCE 7: H con 1.6 donde suma). La reacción del suelo
 se obtiene de las MISMAS cargas mayoradas (corrige B-M6) y en distribución triangular se reparte
 sobre la longitud de contacto 3·(B/2 − e), no sobre B.
 """
@@ -55,15 +58,29 @@ SERVICE_STATIC = Combo("Servicio estático", 1.0, 1.0, True, 1.0, 0.0, "H.6")
 SERVICE_SEISMIC = Combo("Servicio sísmico", 1.0, 1.0, True, 1.0, 1.0, "H.6")
 
 
-def ultimate_combos(seismic: bool) -> list[Combo]:
+B245_GAMMA_H_NSR10 = 0.0  # B.2.4-5 = 1.2D + 1.0E + 1.0L: sin H
+
+
+def b245_gamma_h(company: dict[str, object] | None) -> float:
+    """Factor de H en B.2.4-5: 0.0 (NSR-10) salvo `company["rw_b245_gamma_H"]` [EMPRESA]."""
+    g = float((company or {}).get("rw_b245_gamma_H", B245_GAMMA_H_NSR10))  # type: ignore[arg-type]
+    if g < 0:
+        raise ValueError(f"rw_b245_gamma_H = {g} < 0")
+    return g
+
+
+def ultimate_combos(seismic: bool, gamma_h_b245: float = B245_GAMMA_H_NSR10) -> list[Combo]:
     out = [
         Combo("1.2D+1.6L+1.6H", 1.2, 1.6, True, 1.6, 0.0, "B.2.4-2"),
         Combo("1.2D+1.6L(lat)+1.6H", 1.2, 1.6, False, 1.6, 0.0, "B.2.4-2 (L fuera del talón)"),
     ]
     if seismic:
+        g = gamma_h_b245
+        h = f"+{g:g}H" if g > 0 else ""
+        cl = "B.2.4-5" if g == B245_GAMMA_H_NSR10 else f"B.2.4-5 + {g:g}H [EMPRESA] rw_b245_gamma_H (NSR-10: sin H)"
         out += [
-            Combo("1.2D+1.0L+1.6H+1.0E", 1.2, 1.0, True, 1.6, 1.0, "B.2.4-5 + 1.6H (pendiente: B.2.4-5 no incluye H; extensión)"),
-            Combo("1.2D+1.0L(lat)+1.6H+1.0E", 1.2, 1.0, False, 1.6, 1.0, "B.2.4-5 + 1.6H (pendiente: B.2.4-5 no incluye H; extensión)"),
+            Combo(f"1.2D+1.0L{h}+1.0E", 1.2, 1.0, True, g, 1.0, cl),
+            Combo(f"1.2D+1.0L(lat){h}+1.0E", 1.2, 1.0, False, g, 1.0, f"{cl} (L fuera del talón)"),
             Combo("0.9D+1.6H+1.0E", 0.9, 0.0, False, 1.6, 1.0, "B.2.4-7"),
         ]
     return out

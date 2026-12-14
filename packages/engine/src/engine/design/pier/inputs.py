@@ -44,8 +44,11 @@ class PierGeometry:
     unsupported_length_m: tramo superior sin soporte lateral del suelo (aire, agua, suelo
         licuable o muy blando) — C.21.12.4.4(b) lo suma a la zona confinada.
     fixity_depth_m: profundidad bajo la cabeza a la que el momento se anula (estudio de
-        interacción suelo-estructura). Define la longitud mínima del refuerzo longitudinal en
-        pilas sin tracción; None ⇒ refuerzo en toda la longitud.
+        interacción suelo-estructura). La longitud armada cubre z(M=0) + ld (C.12.10.3); None ⇒
+        solo los mínimos de la Tabla C.15.11-1 y las estaciones con momento.
+    geotech_long_length_m: longitud armada indicada por el estudio geotécnico. Sin tracción es
+        un mínimo adicional ("a menos que el estudio geotécnico indique una longitud mayor",
+        Tabla C.15.11-1); con tracción reemplaza la longitud total (C.15.11.3(c)).
     """
 
     D_m: float
@@ -54,6 +57,7 @@ class PierGeometry:
     hollow_wall_m: float | None = None
     unsupported_length_m: float = 0.0
     fixity_depth_m: float | None = None
+    geotech_long_length_m: float | None = None
     label: str = ""
 
     def __post_init__(self) -> None:
@@ -65,6 +69,8 @@ class PierGeometry:
             raise ValueError("hollow_wall_m debe estar entre 0 y D/2")
         if self.unsupported_length_m < 0:
             raise ValueError("unsupported_length_m debe ser ≥ 0")
+        if self.geotech_long_length_m is not None and not 0 < self.geotech_long_length_m <= self.length_m:
+            raise ValueError("geotech_long_length_m debe estar entre 0 y length_m")
 
     @property
     def D_mm(self) -> float:
@@ -126,6 +132,9 @@ class PierInput:
     geotech: GeotechParams | None = None
     transverse_kind: TransverseKind = TransverseKind.SPIRAL
     cover_mm: float = 75.0  # C.7.7.1(a): libre al refuerzo transversal, vaciado contra el suelo
+    # Nota de la Tabla C.15.11-1: rótula plástica prevista en la cabeza (None ⇒ valor por defecto
+    # del nivel en levels.py; en DMI la Nota no aplica)
+    head_plastic_hinge: bool | None = None
 
     def __post_init__(self) -> None:
         if self.cover_mm < 75.0:
@@ -138,10 +147,12 @@ class PierInput:
 class PierReinforcement:
     """Refuerzo de la pila.
 
-    pitch_conf_mm: paso de la espiral / separación de aros en la zona confinada superior
-        (C.21.12.4.4, DES y DMO). En DMI no hay zona: se usa `pitch_mm` en toda la pila.
-    pitch_mm: paso/separación en el resto de la pila.
-    conf_length_m: longitud confinada provista desde la cabeza (None ⇒ la requerida).
+    pitch_conf_mm: paso de la espiral / separación de aros en la zona superior: la mayor entre
+        la de la Tabla C.15.11-1 (1.20 m DES/DMO, 0.60 m DMI), la de C.21.12.4.4 (DES) y la de
+        rótula (Nota de la Tabla). Un solo paso en toda esa zona (conservador si la zona sísmica
+        excede la de la Tabla).
+    pitch_mm: paso/separación en el resto de la zona armada.
+    conf_length_m: longitud de la zona superior provista desde la cabeza (None ⇒ la requerida).
     long_length_m: longitud del refuerzo longitudinal desde la cabeza (None ⇒ toda la pila).
     hook: gancho de los aros (None = no declarado, no se verifica; espiral: no aplica).
     splice_length_mm: salida de diseño/verificación (traslapo clase B), se ignora como entrada.

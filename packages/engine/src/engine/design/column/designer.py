@@ -54,7 +54,7 @@ from .detailing import (
     splice_design,
 )
 from .flexure_axial import BiaxialEvaluator, DesignPoint, build_section, cover_to_center_mm, governing_pm, pm_checks
-from .levels import rules
+from .levels import LevelRules, dmo_axial_limit_kN, frame_rules, rules
 from .inputs import (
     ColumnInput,
     ColumnReinforcement,
@@ -88,6 +88,22 @@ def _validate(inp: ColumnInput, lb: LongitudinalBars, demands: DemandSet) -> Non
         raise ValueError("Circular: n_circ debe ser ≥ 3")
 
 
+def _frame_rules(inp: ColumnInput, demands: DemandSet, opts: DesignOptions) -> LevelRules:
+    """Reglas del tramo: nivel de disipación y, en DMO, C.21.3.2 con el Pu máximo de las combinaciones."""
+    Pu_max = max((d.P for d in demands.demands), default=0.0)
+    return frame_rules(opts.dissipation, Pu_max, inp.geometry.Ag_mm2, inp.materials.fc_MPa)
+
+
+def _frame_rules_step(inp: ColumnInput, demands: DemandSet, R: LevelRules) -> TraceStep | None:
+    if not R.variant:
+        return None
+    Pu_max = max((d.P for d in demands.demands), default=0.0)
+    lim = dmo_axial_limit_kN(inp.geometry.Ag_mm2, inp.materials.fc_MPa)
+    return TraceStep("Alcance del detallado DMO", "C.21.3.2",
+                     f"Pu,max = {Pu_max:.0f} kN vs Ag·f'c/10 = {inp.geometry.Ag_mm2:.0f}·{inp.materials.fc_MPa:g}/10 "
+                     f"= {lim:.0f} kN", R.variant)
+
+
 # =============================================================================== check
 
 
@@ -98,10 +114,13 @@ def evaluate(inp: ColumnInput, reinf: ColumnReinforcement, demands: DemandSet, o
     geom, mat = inp.geometry, inp.materials
     cover = _clear_cover(opts)
     umbral = opts.umbral_cd
-    dis = opts.dissipation
+    dis = _frame_rules(inp, demands, opts)  # LevelRules del nivel (DMO: C.21.3.2)
     company = opts.company
     warnings: list[str] = list(extra_warnings)
     trace: list[TraceStep] = list(extra_trace)
+    step = _frame_rules_step(inp, demands, dis)
+    if step is not None:
+        trace.append(step)
 
     sec = build_section(geom, lb, tb.tie, cover, inp.transverse_type)
     cc = cover_to_center_mm(cover, tb.tie, lb.db_max_mm)
@@ -125,16 +144,19 @@ def evaluate(inp: ColumnInput, reinf: ColumnReinforcement, demands: DemandSet, o
     checks += scwb_checks(inp, sec, demands.demands, dis)
     if rules(dis).scwb_factor is not None and inp.scwb_sum_mnb_m3_kNm is None and inp.scwb_sum_mnb_m2_kNm is None:
         warnings.append(f"{rules(dis).scwb_clause}: columna fuerte – viga débil no verificada (faltan ΣMn de vigas)")
-    alr = alr_check(geom, mat, demands.demands, company, dis)
+    alr = alr_check(geom, mat, demands.demands, company, opts.dissipation)
     if alr is not None:
         checks.append(alr)
 
     sh = shear_checks(inp, sec, lb, tb, demands.demands, dis, cover, umbral, company)
     checks += sh.checks
     trace += sh.trace
-    if rules(dis).capacity == "mn_or_amplified_e" and inp.shear_amplified_e_v2_kN is None:
-        warnings.append("DMO: sin cortante de las combinaciones con 2.0·E (C.21.3.3(b)); "
-                        "Ve se tomó de Mn (opción (a), conservador)")
+    for cap in sh.caps:
+        if cap.applies and dis.capacity != "mpr":
+            vb = inp.shear_amplified_e_v2_kN if cap.axis in ("2", "r") else inp.shear_amplified_e_v3_kN
+            if vb is None:
+                warnings.append(f"{dis.level}: sin cortante de las combinaciones con 2.0·E (C.21.3.3(b)) en el eje "
+                                f"{cap.axis}; Ve se tomó de Mn (opción (a), conservador)")
 
     conf = confinement_checks(geom, mat, lb, tb, inp.transverse_type, dis, cover, cc)
     checks += conf.checks
@@ -180,13 +202,13 @@ def _tie_set(opts: DesignOptions, lb: LongitudinalBars) -> tuple[Bar, ...]:
     return out or (bar(f"#{nmin}"),)
 
 
-def candidates(inp: ColumnInput, opts: DesignOptions) -> list[_Candidate]:
+def candidates(inp: ColumnInput, opts: DesignOptions, demands: DemandSet | None = None) -> list[_Candidate]:
     geom = inp.geometry
     cover = _clear_cover(opts)
     rmin, rmax = rho_limits(opts.company)
     Ag = geom.Ag_mm2
-    dis = opts.dissipation
-    hx_max = rules(dis).hx_max_mm  # paso > hx_max haría imposible cumplir hx
+    R = _frame_rules(inp, demands, opts) if demands is not None else rules(opts.dissipation)
+    hx_max = R.hx_max_mm  # paso > hx_max haría imposible cumplir hx
     pitch_cap = hx_max if math.isfinite(hx_max) else _company(opts, "max_bar_pitch_mm", math.inf)
     out: list[_Candidate] = []
     for b in _long_bar_set(opts):
@@ -246,7 +268,7 @@ def _floor_step(v: float, step: float) -> float:
 def _design_transverse(inp: ColumnInput, lb: LongitudinalBars, demands: DemandSet, opts: DesignOptions,
                        trace: list[TraceStep]) -> TransverseBars:
     geom, mat = inp.geometry, inp.materials
-    dis = opts.dissipation
+    dis = _frame_rules(inp, demands, opts)
     cover = _clear_cover(opts)
     company = opts.company
     fyt = mat.fyt
@@ -279,9 +301,9 @@ def _design_transverse(inp: ColumnInput, lb: LongitudinalBars, demands: DemandSe
             hx = hx_of(geom, lb, probe, cc)
             lim_lo: dict[str, float] = {}
             lim_mid: dict[str, float] = {}
-            so = so_max(geom, dis, lb.db_min_mm, tie, hx)
+            so = so_max(geom, dis, lb.db_min_mm, tie, hx, cc)
             lim_lo[f"so ({so.clause})"] = so.value
-            sm = s_mid_max(geom, dis, lb.db_min_mm, tie)
+            sm = s_mid_max(geom, dis, lb.db_min_mm, tie, cover_c_mm=cc)
             lim_mid[f"s fuera de lo ({sm.clause})"] = sm.value
             for co in ash_coefs(geom, mat, dis, cover):
                 legs = legs_y if co.axis == "x" else legs_x
@@ -321,7 +343,7 @@ def _design_transverse(inp: ColumnInput, lb: LongitudinalBars, demands: DemandSe
             s_mid = _floor_step(min(lim_mid.values()), step)
             s_lo = _floor_step(min(min(lim_lo.values()), s_mid), step)
             if rules(dis).s_mid_rule == "dmo":  # C.21.3.5.11: fuera de lo s ≤ 2·s(lo)
-                s_mid = min(s_mid, _floor_step(s_mid_max(geom, dis, lb.db_min_mm, tie, s_lo).value, step))
+                s_mid = min(s_mid, _floor_step(s_mid_max(geom, dis, lb.db_min_mm, tie, s_lo, cc).value, step))
             if spiral or lo is None:
                 s_mid = s_lo  # espiral de paso constante / sin zona confinada (DMI): separación única
             gov_lo = min(lim_lo, key=lambda k: lim_lo[k])
@@ -364,7 +386,7 @@ class ColumnModule:
         sl = slender_mod.evaluate(geom, mat, demands, inp.slenderness)
         points: list[DesignPoint] = list(sl.points)
         Pu_max = max(p.P for p in points)
-        cands = candidates(inp, opts)
+        cands = candidates(inp, opts, demands)
         trace: list[TraceStep] = []
         warnings: list[str] = []
         if not cands:

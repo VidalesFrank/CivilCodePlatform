@@ -154,7 +154,7 @@ def evaluate(inp: PileCapInput, reinf: CapReinforcement, demands: DemandSet, opt
     gc, gw = geotech_checks(inp, rx.svc, umbral)
     checks += gc
     warnings += gw
-    ps = structural_checks(inp, rx.Rmax, rx.Rmin, opts)
+    ps = structural_checks(inp, rx.Rmax, rx.Rmin, opts, rx.svc)
     checks += ps.checks
     warnings += ps.warnings
     trace += ps.trace
@@ -184,7 +184,11 @@ def evaluate(inp: PileCapInput, reinf: CapReinforcement, demands: DemandSet, opt
         top = reinf.top_x if axis == "x" else reinf.top_y
         checks += lv.top_steel_min(level, rx.uplift, plan_width(inp, axis) * 1e3, dp.h_mm,
                                    top.area_mm2 if top else 0.0, mat.fy_MPa, axis)
-    trace.append(TraceStep("Vigas de amarre", "C.21.12.3 / C.15.13", lv.tie_beam_note(level), "otro módulo"))
+    Pu_max = max((d.P for d in factored), default=0.0)
+    F_tie = lv.tie_force_kN(inp.Aa, Pu_max)
+    trace.append(TraceStep("Vigas de amarre", "C.15.13.1(a) → A.3.6.4.2" + (", C.21.12.3" if level == "DES" else ""),
+                           lv.tie_beam_note(level, inp.Aa, Pu_max),
+                           f"F ≥ {F_tie:.1f} kN" if F_tie is not None else "otro módulo (Aa no declarado)"))
 
     # rigidez [EMPRESA E8]
     n = len(inp.piles)

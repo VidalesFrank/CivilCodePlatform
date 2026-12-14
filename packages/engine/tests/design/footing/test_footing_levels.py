@@ -193,10 +193,12 @@ def test_n5_sin_parrilla_superior_no_cumple_en_ningun_nivel():
     (Dissipation.DES, "C.21.12.3"), (Dissipation.DMO, "C.15.13"), (Dissipation.DMI, "amenaza baja"),
 ])
 def test_n9_viga_de_amarre_reportada(lv, text):
-    # T = 0.25·Aa·Pu = 0.25·0.25·800 = 50 kN (C.15.13.1(a) → A.3.6.4.2; pendiente: Título A no disponible)
+    # T = 0.25·Aa·Pu = 0.25·0.25·800 = 50 kN (C.15.13.1(a) → A.3.6.4.2, en los tres niveles: el numeral
+    # no distingue zona de amenaza, así que DMI/amenaza baja también las requiere)
     i = FootingInput(**{**inp().__dict__, "Aa": 0.25})
     d = run(lv, i=i).reinforcement.level
     assert text in d.tie_beam
+    assert "A.3.6.4.2" in d.tie_beam and "pendiente" not in d.tie_beam
     assert d.tie_force_kN == pytest.approx(50.0)
 
 

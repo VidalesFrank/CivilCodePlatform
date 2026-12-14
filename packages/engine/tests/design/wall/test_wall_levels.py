@@ -11,6 +11,7 @@ from engine.design import DemandSet, DesignOptions, Dissipation, get
 from engine.design.common import Materials, bar
 from engine.design.wall import (
     BoundaryElement,
+    BuildingUse,
     StoryReinforcement,
     WallDemand,
     WallDesignInput,
@@ -56,6 +57,29 @@ def test_rho_min_by_level(level, Vu, rho_l, rho_t):
     inp = _inp(4.0)
     r = rho_minimums(inp, inp.sections[0], M28, Vu, bar("#4"), bar("#4"), level, 0.004)
     assert (r.rho_l, r.rho_t) == pytest.approx((rho_l, rho_t))
+
+
+VIVIENDA_3P = BuildingUse("I", 3, True)
+
+
+@pytest.mark.parametrize("level, building, rho_l, rho_t", [
+    # Vu = 600 kN > 0.083·5.2915·800 000 = 351.4 kN ⇒ C.21.9.2.1 pediría 0.0025 / 0.0025.
+    # C.21.9.2.2 (DES; DMO por C.21.4.4): Grupo de Uso I, ≤ 3 pisos, solo vivienda ⇒ C.14.3 con #4,
+    # fy = 420: ρl = 0.0012, ρt = 0.0020 (C.14.3.2-3).
+    (DES, VIVIENDA_3P, 0.0012, 0.0020),
+    (DMO, VIVIENDA_3P, 0.0012, 0.0020),
+    (DES, BuildingUse("I", 4, True), 0.0025, 0.0025),  # 4 pisos: no aplica
+    (DMO, BuildingUse("I", 3, False), 0.0025, 0.0025),  # no exclusivamente vivienda
+    (DES, BuildingUse("II", 2, True), 0.0025, 0.0025),  # Grupo II (A.2.5.1.3)
+    (DMO, None, 0.0025, 0.0025),  # edificación no declarada: nunca se supone
+    # DMI no usa C.21.9.2.1 (C.11.9.9): con Vu = 600 > 0.5φVc = 215.9 kN sigue ρl = 0.003625, ρt = 0.0025
+    (DMI, VIVIENDA_3P, 0.003625, 0.0025),
+])
+def test_rho_min_c21922_by_level(level, building, rho_l, rho_t):
+    inp = WallDesignInput("M", (WallSection("P1", 0.0, 3.0, 200.0, 4000.0),), M28, hw_m=4.0, building=building)
+    r = rho_minimums(inp, inp.sections[0], M28, 600.0, bar("#4"), bar("#4"), level, 0.004)
+    assert (r.rho_l, r.rho_t) == pytest.approx((rho_l, rho_t))
+    assert ("C.21.9.2.2" in r.clause) is (rho_l == 0.0012)
 
 
 @pytest.mark.parametrize("level, n", [(DES, 2), (DMO, 2), (DMI, 1)])

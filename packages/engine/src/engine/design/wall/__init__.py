@@ -11,6 +11,7 @@ from . import designer
 from .designer import MODULE_VERSION
 from .inputs import (
     BoundaryElement,
+    BuildingUse,
     EBMethod,
     Flange,
     PierGroup,
@@ -48,6 +49,7 @@ except ValueError:  # ya registrado (recarga del módulo)
 __all__ = [
     "MODULE",
     "BoundaryElement",
+    "BuildingUse",
     "EBMethod",
     "Flange",
     "PierGroup",

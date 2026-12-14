@@ -769,6 +769,11 @@ superficie 3D descrita como rotación de eje neutro · 3D usa 1.0 en vez de UMBR
 > Numeración de ecuaciones NSR-10 (no la de ACI 318): C.21-1 a C.21-3 (DMO), C.21-4 (columna
 > fuerte – viga débil, DES y DMO), C.21-5 a C.21-8 (DES).
 
+La columna DMO de esta tabla es la de **Pu > Ag·f'c/10** (C.21.3.2 → C.21.3.5). Con Pu ≤ Ag·f'c/10
+rige C.21.3.4 (detallado tipo viga): ver la tabla «DMO con carga axial baja» a continuación.
+`levels.frame_rules()` elige el juego con el Pu máximo de las combinaciones y lo deja en la memoria
+(paso «Alcance del detallado DMO», C.21.3.2).
+
 | Requisito | DES | DMO | DMI |
 |---|---|---|---|
 | Dimensión mínima / relación de lados (`col.dims.*`) | b_min ≥ 300 mm; b_min/b_max ≥ 0.4 — C.21.6.1.1, C.21.6.1.2 (T, C, I: 250 mm y A ≥ 0.09 m², no modelado) | b_min ≥ 250 mm — C.21.3.5.1 (T, C, I: 200 mm y A ≥ 0.0625 m², no modelado); sin relación de lados | sin requisito |
@@ -777,7 +782,7 @@ superficie 3D descrita como rotación de eje neutro · 3D usa 1.0 en vez de UMBR
 | P-M biaxial y φPn,max (`col.pm.*`) | C.10.2, C.10.3.6 (0.80/0.85·P₀), φ C.9.3.2.2 | igual | igual |
 | Esbeltez (`col.slenderness.*`) | C.10.10 | C.10.10 | C.10.10 |
 | Cortante del análisis (`col.shear.{2,3}`) | Vc con axial C.11.2.1.2 / C.11.2.2.3; Vs C.11.4.7.2; Vs ≤ 0.66√f'c·bw·d C.11.4.7.9; s ≤ d/2 ó d/4 C.11.4.5 | igual | igual |
-| Cortante de diseño sísmico (`col.shear.capacity_*`) | Ve = (Mpr,sup + Mpr,inf)/ln, Mpr con 1.25fy y φ = 1 en el rango de Pu, limitado por Mpr de vigas, Ve ≥ Vu — C.21.6.5.1 | φVn ≥ menor de (a) (Mn,sup + Mn,inf)/ln y (b) cortante máximo de las combinaciones con 2.0·E — C.21.3.3 ((b) lo entrega el usuario) | no aplica (solo C.11) |
+| Cortante de diseño sísmico (`col.shear.capacity_*`) | Ve = (Mpr,sup + Mpr,inf)/ln, Mpr con 1.25fy y φ = 1 en el rango de Pu, limitado por Mpr de vigas, Ve ≥ Vu — C.21.6.5.1 | φVn ≥ menor de (a) (Mn,sup + Mn,inf)/ln y (b) cortante máximo de las combinaciones con 2.0·E — C.21.3.3 ((b) lo entrega el usuario) | solo en los ejes con ln ≤ 5·c1 (c1 = dimensión en la dirección de la luz, C.2: t3 para V2, t2 para V3, D en circulares): C.21.2.3 → C.21.3.3 como en DMO; si ln > 5·c1, solo C.11 |
 | Vc en lo | Vc = 0 si Ve sísmico ≥ ½Ve y Pu < Ag·f'c/20 — C.21.6.5.2 | Vc normal (C.11.2) | Vc normal (C.11.2) |
 | φ = 0.60 si Vn < V@Mn | sí — C.9.3.4(a) | sí — C.9.3.4(a) (rige estructuras DMO y DES) | no (φ = 0.75, C.9.3.2.3) |
 | Longitud lo (`col.conf.lo`) | max(h, ln/6, 450 mm) — C.21.6.4.1 | max(h, ln/6, 500 mm) — C.21.3.5.6(e)-(g) | no hay lo |
@@ -793,6 +798,21 @@ superficie 3D descrita como rotación de eje neutro · 3D usa 1.0 en vez de UMBR
 | Columna fuerte – viga débil (`col.scwb.*`) | ΣMnc ≥ 1.2·ΣMnb, Mnc mínimo en el rango de Pu — C.21.6.2.2 (C.21-4); alternativa C.21.6.2.3 | igual — C.21.3.6.2 (C.21-4); alternativa C.21.3.6.3 (columna ignorada en rigidez/resistencia, confinada hasta la cimentación, ≤ 10 % de las columnas del piso) — se informa en la nota del chequeo | no aplica |
 | ALR (`col.alr`) | **[EMPRESA]** límite `alr_limit_DES` → `alr_limit` → 0.30 | **[EMPRESA]** `alr_limit_DMO` → `alr_limit` → 0.30 | **[EMPRESA]** `alr_limit_DMI` → `alr_limit` → 0.30 |
 
+**DMO con carga axial baja (Pu ≤ Ag·f'c/10, C.21.3.2 → C.21.3.4)** — filas que cambian respecto a la
+columna DMO de arriba (las demás, iguales: P-M, esbeltez, cortante del análisis, C.21.3.3, φ = 0.60 de
+C.9.3.4, columna fuerte – viga débil C.21.3.6.2, calibre C.7.10.5.1, ALR):
+
+| Requisito | DMO, Pu ≤ Ag·f'c/10 |
+|---|---|
+| Dimensión mínima (`col.dims.min`) | b_min ≥ 200 mm — C.21.3.4.1 |
+| Cuantía ρ (`col.rho.*`) | 0.01 ≤ ρ ≤ 0.04 — C.10.9.1 (la columna sigue siendo elemento a compresión; los límites de C.21.3.4.3 se formulan para el refuerzo superior e inferior de una viga — interpretación CivilCode) |
+| Longitud confinada (`col.conf.lo`) | 2h desde la cara del apoyo — C.21.3.4.6, con h = mayor dimensión de la sección (conservador) |
+| Separación en 2h (`col.conf.s_lo`) | min(d/4, 8db, 24dbe, 300 mm) — C.21.3.4.6(a)-(d), d = menor altura efectiva (conservador) |
+| Separación fuera de 2h (`col.conf.s_mid`) | min(d/2 (C.21.3.4.8), C.7.10.5.2) |
+| Ash / ρs de aro / hx | no aplican; soporte lateral C.7.10.5.3 (C.21.3.4.7); espiral C.10-5 (C.10.9.3) |
+| Gancho (`col.ties.hook`) | sísmico 135° — C.21.3.4.6 (estribos cerrados de confinamiento), C.21.3.4.8 |
+| Traslapo (`col.splice.fit`) | clase B en cualquier punto de ln (C.21.3.4.5 solo lo prohíbe dentro del nudo), C.12.15.1 |
+
 Notas de implementación:
 - El diseño (`design()`) también sigue la matriz: el paso máximo entre barras se limita a hx solo
   donde hay hx (DES); el gancho propuesto es el mínimo exigido por el nivel; en DMI la separación es
@@ -801,7 +821,11 @@ Notas de implementación:
 - En DES y DMO, si no se entregan ΣMnb de las vigas, C.21.6.2.2 / C.21.3.6.2 no se verifica y se emite advertencia.
 - En DMO la separación fuera de lo del diseño se limita a 2·s(lo) (C.21.3.5.11).
 - En DMO, si no se entrega el cortante de las combinaciones con 2.0·E, Ve = opción (a) y se emite advertencia.
-- *(pendiente: alcance de C.21.3.2)* — NSR-10 aplica C.21.3.5 a elementos de pórtico DMO con
-  Pu > Ag·f'c/10 y C.21.3.4 (detallado de viga) si Pu ≤ Ag·f'c/10; el módulo aplica siempre C.21.3.5.
-- *(pendiente: C.21.2.3 en DMI)* — columnas DMI con ln ≤ 5·c1 deben diseñarse a cortante según
-  C.21.3.3; el módulo no lo aplica (DMI usa solo el cortante del análisis).
+- C.21.3.2 (resuelto 2026-12-14): en DMO, si el Pu mayorado máximo de las combinaciones no excede
+  Ag·f'c/10 (igualdad incluida) el detallado es el de C.21.3.4 (`DMO_LOW_AXIAL`); si lo excede, el de
+  C.21.3.5. C.21.3.3 y C.21.3.6 rigen en ambos casos. Tests: `test_alcance_c2132_por_nivel`,
+  `test_umbral_c2132_dmo`, `test_design_dmo_carga_axial_baja_c2134`.
+- C.21.2.3 (resuelto 2026-12-14): en DMI, cada eje de cortante con ln ≤ 5·c1 se diseña con el
+  cortante de C.21.3.3 (opción (a) con Mn, o (b) con 2.0·E si se entrega `shear_amplified_e_*`;
+  sin (b) se advierte). φ sigue en 0.75 (C.9.3.4 no rige DMI). Tests:
+  `test_capacidad_columna_corta_por_nivel`, `test_capacidad_dmi_columna_corta_valores`.

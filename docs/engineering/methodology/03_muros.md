@@ -701,6 +701,7 @@ Numeración de ecuaciones NSR-10 (no la de ACI 318): Ash DES C.21-7/C.21-8; Ash 
 |---|---|---|---|
 | Flexo-compresión P-M | C.10.2, C.10.3.6, C.9.3.2.2, C.21.9.5 (εcu 0.003, φ(εt), 0.8P₀, aletas efectivas) | Igual que DES (C.21.4.4 → C.21.9.5) | C.14.4 → C.10 (mismo núcleo P-M) |
 | ρl, ρt mínimos | C.21.9.2.1: 0.0025 si Vu > 0.083λ√f'c·Acv; si no C.14.3 (0.0012/0.0020 barras ≤ #5 con fy ≥ 420; 0.0015/0.0025 otras) | Igual que DES (C.21.4.4 → C.21.9.2.1) | C.11.9.8–9: si Vu > 0.5φVc ⇒ ρt ≥ 0.0025 y ρl ≥ 0.0025 + 0.5(2.5 − hw/lw)(ρt − 0.0025) ≥ 0.0025 (≤ ρt); si no C.14.3 |
+| Excepción de vivienda (`WallDesignInput.building`) | C.21.9.2.2: Grupo de Uso I (A.2.5.1.4, ocupación normal), hasta 3 pisos y solo vivienda ⇒ cuantías de C.14.3 aunque Vu > 0.083λ√f'c·Acv; sin `BuildingUse` declarado no se aplica | Igual (C.21.4.4 → C.21.9.2.2) | No aplica: DMI no usa C.21.9.2.1 y la excepción no releva el refuerzo por cortante de C.11.9.9 |
 | ρl ≥ ρt si hw/lw ≤ 2 | C.21.9.4.3 | Igual (C.21.4.4 → C.21.9.4.3) | No aplica (sustituido por la ec. de C.11.9.9.4) |
 | Número de cortinas | 2 si Vu > 0.17λ√f'c·Acv (C.21.9.2.3) o tw > 250 mm (C.14.3.4) | Igual que DES (C.21.4.4 → C.21.9.2.3) | 2 solo si tw > 250 mm (C.14.3.4) |
 | Separación del refuerzo distribuido | ≤ min(3tw, 450 mm) (C.21.9.2.1, C.14.3.5) | Igual que DES (C.21.4.4 → C.21.9.2.1) | sl ≤ min(lw/3, 3h, 450); st ≤ min(lw/5, 3h, 450) (C.11.9.9.3/5, C.14.3.5) |
@@ -730,8 +731,10 @@ P 2000, Vu 1000, M ±3000 kN·m, σ = 6.5 MPa): DES requiere EB especial (6.5 > 
 cortinas #3@225 con φVn/Vu = 1.470; DMO usa la misma malla pero no requiere EB (6.5 < 8.4 MPa); DMI usa C.11.9 (Vc = 719.6 kN con d = 0.8lw), 1 cortina #4@200, sin
 chequeos de EB ni de gancho.
 
-Pendientes de la matriz (no implementados): C.21.9.2.2 permite usar las cuantías de C.14.3 en
-edificaciones del Grupo de Uso I de hasta tres pisos destinadas solo a vivienda (DES y DMO; depende
-de A.2.5.1, Título A no disponible); C.21.4.1-3 (muros DMO prefabricados) fuera de alcance.
+C.21.9.2.2 (resuelto 2026-12-14 con A.2.5.1): `BuildingUse(use_group, stories, housing_only)`; el
+Grupo de Uso lo clasifica el ingeniero según A.2.5.1 (I = ocupación normal, lo no incluido en II, III ni
+IV). La excepción solo cambia ρl,min y ρt,min; siguen rigiendo la separación ≤ 450 mm, las dos cortinas
+de C.21.9.2.3 y ρl ≥ ρt de C.21.9.4.3. Test: `test_rho_min_c21922_by_level`. Fuera de alcance:
+C.21.4.1-3 (muros DMO prefabricados).
 
 Empalmes (`wall/splices.py`): `SpliceDetail` por piso (tipo de empalme del vertical, traslapos colocados, fracción empalmada); `design()` propone traslapos clase B redondeados a 50 mm según la zona; `check()` sin `SpliceDetail` emite aviso con las longitudes requeridas. Tests: `tests/design/wall/test_wall_splices.py`.

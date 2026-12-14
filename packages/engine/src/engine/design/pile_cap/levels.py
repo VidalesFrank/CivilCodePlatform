@@ -6,8 +6,8 @@ vez en structural.py. El confinamiento de los pilotes (P3–P6) sale de `engine.
 
 K1 anclaje de las barras de la columna en el dado
 K2 refuerzo superior con levantamiento
-K3 anclaje de las barras del pilote en el dado (tracción)
-K4 vigas de amarre entre dados (otro módulo: solo se reporta)
+K3 anclaje de las barras del pilote en el dado (ld a tracción en los tres niveles, C.15.11.2)
+K4 vigas de amarre entre dados (otro módulo: se reporta la fuerza de A.3.6.4.2)
 """
 
 from __future__ import annotations
@@ -76,33 +76,47 @@ def top_steel_min(level: Dissipation | str, uplift: bool, b_mm: float, h_mm: flo
 
 def pile_anchorage(level: Dissipation | str, pile_bar: Bar, mat: Materials, avail_mm: float, tension: bool,
                    hooked: bool, type_name: str) -> Check:
+    """C.15.11.2: en los TRES niveles el refuerzo del pilote se ancla en el dado con la longitud de
+    desarrollo a TRACCIÓN de C.12 (ldh con gancho, ld recto), sin reducción por refuerzo en exceso,
+    haya o no tracción calculada (antes: ldc a compresión, sin base en el texto). Con tracción el
+    nivel agrega su cláusula: DES C.21.12.4.2 (transferir la tracción al elemento soportado);
+    DMO y DMI C.15.11.3(c)."""
     lv = _lv(level)
-    if tension:
-        c = ldh(pile_bar, mat) if hooked else ld_simplified(pile_bar, mat)
-        if lv == Dissipation.DES:
-            clause = "C.21.12.4.2, C.12.5/C.12.2"
-        elif lv == Dissipation.DMO:
-            clause = "[EMPRESA] criterio de C.21.12.4.2 (rige solo DES, C.21.12.1.1), C.12.5/C.12.2"
-        else:
-            clause = "C.12.5/C.12.2 (tracción calculada)"
-        desc = f"Anclaje a tracción del refuerzo del pilote {type_name} en el dado ({lv})"
+    c = ldh(pile_bar, mat) if hooked else ld_simplified(pile_bar, mat)
+    base = "C.15.11.2, C.12.5" if hooked else "C.15.11.2, C.12.2"
+    if not tension:
+        clause = base
+    elif lv == Dissipation.DES:
+        clause = f"{base}, C.21.12.4.2"
+    elif lv == Dissipation.DMO:
+        clause = f"{base}, C.15.11.3(c)"
     else:
-        c = ldc(pile_bar, mat)
-        clause = "C.12.3.2"
-        desc = f"Anclaje a compresión del refuerzo del pilote {type_name} en el dado"
+        clause = f"{base}, C.15.11.3(c)"
+    state = "con tracción" if tension else "sin tracción calculada"
+    desc = f"Anclaje del refuerzo del pilote {type_name} en el dado: ld a tracción ({lv}, {state})"
     return min_check(f"cap.pile_anchorage[{type_name}]", clause, desc, avail_mm, c.value, unit="mm",
-                     equation=f"Disponible = h − rec. sup = {avail_mm:.0f} mm ≥ {c.equation} = {c.value:.0f} mm")
+                     equation=f"Disponible = h − rec. sup = {avail_mm:.0f} mm ≥ {c.equation} = {c.value:.0f} mm "
+                              "(sin reducción por refuerzo en exceso)")
 
 
 # --------------------------------------------------------------------------- K4
 
 
-def tie_beam_note(level: Dissipation | str) -> str:
+def tie_force_kN(Aa: float | None, Pu_max_kN: float) -> float | None:
+    """A.3.6.4.2 (vía C.15.13.1(a)), los tres niveles: F ≥ 0.25·Aa·P del elemento más cargado."""
+    return None if Aa is None else 0.25 * Aa * Pu_max_kN
+
+
+def tie_beam_note(level: Dissipation | str, Aa: float | None = None, Pu_max_kN: float | None = None) -> str:
     lv = _lv(level)
+    F = tie_force_kN(Aa, Pu_max_kN) if Pu_max_kN is not None else None
+    force = ("fuerza axial ≥ 0.25·Aa·Pu (A.3.6.4.2, tracción o compresión; Pu del elemento más cargado entre los "
+             "que amarra)")
+    if F is not None:
+        force += f": con este dado 0.25·{Aa:.2f}·{Pu_max_kN:.0f} = {F:.1f} kN"
     if lv == Dissipation.DES:
-        return "DES: los dados deben amarrarse con vigas de cimentación en dos direcciones (C.21.12.3) — módulo grade_beam"
+        return (f"DES: dados amarrados con vigas de amarre (C.15.13, C.21.12.3: refuerzo continuo, b ≥ luz/20 ≤ "
+                f"450 mm, estribos cerrados ≤ min(b/2, 300)); {force} — módulo grade_beam")
     if lv == Dissipation.DMO:
-        return ("DMO: vigas de amarre entre dados según C.15.13 (C.21.12.3 rige solo DES; fuerza por A.3.6.4.2, "
-                "pendiente: Título A) — módulo grade_beam")
-    return ("DMI: vigas de amarre según C.15.13 (C.15.13.3.1 contempla DMI; exigencia según A.3.6.4.2, "
-            "pendiente: Título A) — módulo grade_beam")
+        return f"DMO: vigas de amarre según C.15.13 (C.21.12.3 rige solo DES); {force} — módulo grade_beam"
+    return f"DMI: vigas de amarre según C.15.13; {force} — módulo grade_beam"

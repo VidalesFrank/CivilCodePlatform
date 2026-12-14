@@ -41,6 +41,7 @@ from .analysis import (
     stability_case,
     stem_demand,
     toe_demand,
+    b245_gamma_h,
     ultimate_combos,
     ultimate_state,
 )
@@ -84,8 +85,8 @@ def stability_cases(m: WallModel) -> list[StabilityCase]:
     return out
 
 
-def ultimate_states(m: WallModel) -> list[UltimateState]:
-    return [ultimate_state(m, c) for c in ultimate_combos(_seismic_active(m.inp))]
+def ultimate_states(m: WallModel, company: dict[str, object] | None = None) -> list[UltimateState]:
+    return [ultimate_state(m, c) for c in ultimate_combos(_seismic_active(m.inp), b245_gamma_h(company))]
 
 
 def _passes_design(c: Check) -> bool:
@@ -99,7 +100,7 @@ def evaluate(inp: RetainingWallInput, g: RetainingWallGeometry, r: RetainingWall
     m = WallModel(inp, g)
     cases = stability_cases(m)
     checks, warns = stability_checks(m, cases)
-    states = ultimate_states(m)
+    states = ultimate_states(m, opts.company)
     sc, env, dp = structural_checks(m, r, states, umbral, opts.clear_cover_mm, opts.aggregate_max_mm)
     return checks + sc, warns, m, cases, env, dp
 
@@ -117,7 +118,8 @@ def _govern(checks: list[Check]) -> list[Check]:
     return list(best.values())
 
 
-def _trace(m: WallModel, cases: list[StabilityCase], rules: WallRules) -> list[TraceStep]:
+def _trace(m: WallModel, cases: list[StabilityCase], rules: WallRules,
+           company: dict[str, object] | None = None) -> list[TraceStep]:
     inp, co = m.inp, m.co
     tr = [TraceStep("Coeficiente de empuje", co.clause, f"K = {co.K:.4f}, δ = {co.delta_deg:.1f}°",
                     f"H virtual = {m.H:.3f} m")]
@@ -136,7 +138,8 @@ def _trace(m: WallModel, cases: list[StabilityCase], rules: WallRules) -> list[T
                             f"FS_vol = {c.FS_overturning:.3f}, FS_desl = {c.FS_sliding:.3f}, e = {c.e_m:.4f} m, "
                             f"q_max = {c.q_max_kPa:.2f} kPa"))
     tr.append(TraceStep("Combinaciones mayoradas", rules.combos,
-                        "; ".join(f"{c.name} [{c.clause}]" for c in ultimate_combos(_seismic_active(inp))), ""))
+                        "; ".join(f"{c.name} [{c.clause}]"
+                                  for c in ultimate_combos(_seismic_active(inp), b245_gamma_h(company))), ""))
     return tr
 
 
@@ -155,7 +158,7 @@ def _result(inp: RetainingWallInput, g: RetainingWallGeometry, r: RetainingWallR
     checks, warns, m, cases, env, _ = evaluate(inp, g, r, opts, opts.umbral_cd)
     checks = _govern(checks)
     warns = list(dict.fromkeys(warns + extra_warn + _input_warnings(inp)))
-    tr = extra_trace + _trace(m, cases, rules)
+    tr = extra_trace + _trace(m, cases, rules, opts.company)
     return DesignResult(ElementType.RETAINING_WALL, VERSION, DesignResult.status_from(tuple(checks), tuple(warns)),
                         tuple(checks), _detail(m, r, cases, env, notes), tuple(warns), tuple(tr))
 
@@ -208,7 +211,7 @@ def select_reinforcement(m: WallModel, opts: DesignOptions) -> RetainingWallRein
     g, mat = m.g, m.inp.materials
     cands = _cands(opts)
     agg = opts.aggregate_max_mm
-    states = ultimate_states(m)
+    states = ultimate_states(m, opts.company)
     if any(not st.bp.stable for st in states):
         return None
     ov = opts.clear_cover_mm
@@ -304,7 +307,7 @@ def size_stem(inp: RetainingWallInput, t_top: float, Hs: float, company: dict[st
         m = WallModel(inp, g)
         d = t * 1e3 - min_clear_cover_mm(Exposure.EXPOSED, Member.SLAB_WALL_JOIST, probe) - probe.db_mm / 2.0
         ok = True
-        for c in ultimate_combos(_seismic_active(inp)):
+        for c in ultimate_combos(_seismic_active(inp), b245_gamma_h(company)):
             Mu, _ = stem_demand(m, c, Hs)
             _, Vu = stem_demand(m, c, max(Hs - d / 1e3, 0.0))
             As = as_required_rect(Mu, 1000.0, d, mat).value

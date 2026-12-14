@@ -11,6 +11,11 @@ b_min/3, 150 mm) (C.21.3.5.6(a)-(d)); hx ≤ 350 mm (C.21.3.5.8); Ash ≥ max(0.
 0.06·s·bc·f'c/fyt) (C.21-2, C.21-3); espiral o aro circular ρs ≥ max(0.08f'c/fyt (C.21-1), C.10-5)
 (C.21.3.5.5); fuera de lo s ≤ 2·s(lo) (C.21.3.5.11) y ≤ C.7.10.5.2.
 
+DMO con Pu ≤ Ag·f'c/10 — C.21.3.2 → C.21.3.4 (detallado de elemento de pórtico tipo viga):
+lo = 2h (C.21.3.4.6, h = mayor dimensión); so = min(d/4, 8·db,min, 24·dbe, 300 mm)
+(C.21.3.4.6(a)-(d), d = menor altura efectiva); sin Ash ni hx (C.21.3.4.7 → C.7.10.5.3); fuera
+de 2h s ≤ d/2 con ganchos sísmicos (C.21.3.4.8) y ≤ C.7.10.5.2.
+
 DMI — C.7.10: s ≤ min(16·db, 48·dbe, b_min) (C.7.10.5.2); espiral C.10-5 (C.10.9.3).
 
 Comunes: soporte lateral de barras (C.7.10.5.3: esquinas y barras alternas; ninguna barra sin
@@ -31,17 +36,20 @@ from ..common.checks import min_check, ratio_check
 from ..common.materials import Materials
 from ..common.hooks import standard_hook
 from ..common.rebar import Bar
-from ..types import Check, Dissipation, TraceStep
+from ..types import Check, TraceStep
 from .inputs import ColumnGeometry, LongitudinalBars, Shape, TransverseBars, TransverseType
-from .levels import hook_satisfies, rules
+from .levels import Level, hook_satisfies, rules
 
 CLEAR_UNSUPPORTED_MAX = 150.0
 
 
-def lo_required(geom: ColumnGeometry, dissipation: Dissipation) -> Calc | None:
+def lo_required(geom: ColumnGeometry, dissipation: Level) -> Calc | None:
     R = rules(dissipation)
     if R.lo_abs_min_mm is None:
         return None
+    if R.lo_rule == "beam_2h":
+        h = geom.max_dim
+        return Calc(2.0 * h, "mm", R.lo_clause, f"lo = 2h = 2·{h:.0f} mm")
     ln = geom.clear_height_mm
     v = max(geom.max_dim, ln / 6.0, R.lo_abs_min_mm)
     return Calc(v, "mm", R.lo_clause,
@@ -86,9 +94,22 @@ def hx_of(geom: ColumnGeometry, lb: LongitudinalBars, tb: TransverseBars, cover_
     return max(hx_provided(fx, tb.legs_y), hx_provided(fy, tb.legs_x))
 
 
-def so_max(geom: ColumnGeometry, dissipation: Dissipation, db_long_min: float, tie: Bar, hx: float) -> Calc:
+def d_min_mm(geom: ColumnGeometry, cover_c_mm: float | None) -> float:
+    """Menor altura efectiva de la sección: menor dimensión − recubrimiento al eje de la barra."""
+    if cover_c_mm is None:
+        raise ValueError("C.21.3.4.6/C.21.3.4.8 necesitan d: falta el recubrimiento al eje de la barra")
+    return geom.min_dim - cover_c_mm
+
+
+def so_max(geom: ColumnGeometry, dissipation: Level, db_long_min: float, tie: Bar, hx: float,
+           cover_c_mm: float | None = None) -> Calc:
     R = rules(dissipation)
     bmin = geom.min_dim
+    if R.so_rule == "dmo_beam":
+        d = d_min_mm(geom, cover_c_mm)
+        v = min(d / 4.0, 8.0 * db_long_min, 24.0 * tie.db_mm, 300.0)
+        return Calc(v, "mm", R.so_clause,
+                    f"so = min(d/4 = {d / 4:.1f}, 8db = {8 * db_long_min:.1f}, 24dbe = {24 * tie.db_mm:.1f}, 300) mm")
     if R.so_rule == "des":
         so_hx = min(max(100.0 + (350.0 - hx) / 3.0, 100.0), 150.0)
         v = min(bmin / 4.0, 6.0 * db_long_min, so_hx)
@@ -108,14 +129,19 @@ def s_general_max(geom: ColumnGeometry, db_long_min: float, tie: Bar, clause: st
                 f"s = min(16db = {16 * db_long_min:.1f}, 48dbe = {48 * tie.db_mm:.1f}, b = {geom.min_dim:.0f}) mm")
 
 
-def s_mid_max(geom: ColumnGeometry, dissipation: Dissipation, db_long_min: float, tie: Bar,
-              s_lo_mm: float = math.inf) -> Calc:
+def s_mid_max(geom: ColumnGeometry, dissipation: Level, db_long_min: float, tie: Bar,
+              s_lo_mm: float = math.inf, cover_c_mm: float | None = None) -> Calc:
     """Separación máxima fuera de lo. En DMO depende de la separación USADA en lo (s_lo_mm)."""
     R = rules(dissipation)
     if R.s_mid_rule == "des":
         v = min(6.0 * db_long_min, 150.0)
         return Calc(v, "mm", R.s_mid_clause, f"s = min(6db = {6 * db_long_min:.1f}, 150) mm")
     gen = s_general_max(geom, db_long_min, tie, R.s_mid_clause)
+    if R.s_mid_rule == "dmo_beam":
+        # C.21.3.4.8: estribos con ganchos sísmicos a s ≤ d/2; además el general C.7.10.5.2
+        d = d_min_mm(geom, cover_c_mm)
+        v = min(d / 2.0, gen.value)
+        return Calc(v, "mm", R.s_mid_clause, f"s = min(d/2 = {d / 2:.1f}, C.7.10.5.2 = {gen.value:.1f}) mm")
     if R.s_mid_rule == "dmo":
         # C.21.3.5.11: misma disposición que en lo, s ≤ 2·s(lo); además el general C.7.10.5.2
         v = min(2.0 * s_lo_mm, gen.value)
@@ -139,7 +165,7 @@ class AshCoef:
     clause: str
 
 
-def ash_coefs(geom: ColumnGeometry, mat: Materials, dissipation: Dissipation, clear_cover_mm: float) -> tuple[AshCoef, ...]:
+def ash_coefs(geom: ColumnGeometry, mat: Materials, dissipation: Level, clear_cover_mm: float) -> tuple[AshCoef, ...]:
     R = rules(dissipation)
     if R.ash is None or geom.shape == Shape.CIRC:
         return ()
@@ -157,7 +183,7 @@ def ash_coefs(geom: ColumnGeometry, mat: Materials, dissipation: Dissipation, cl
     return tuple(out)
 
 
-def rho_s_required(geom: ColumnGeometry, mat: Materials, dissipation: Dissipation,
+def rho_s_required(geom: ColumnGeometry, mat: Materials, dissipation: Level,
                    ttype: TransverseType, clear_cover_mm: float) -> Calc | None:
     if geom.shape != Shape.CIRC:
         return None
@@ -194,7 +220,7 @@ class ConfinementOutcome:
 
 
 def confinement_checks(geom: ColumnGeometry, mat: Materials, lb: LongitudinalBars, tb: TransverseBars,
-                       ttype: TransverseType, dissipation: Dissipation, clear_cover_mm: float,
+                       ttype: TransverseType, dissipation: Level, clear_cover_mm: float,
                        cover_c_mm: float) -> ConfinementOutcome:
     tie = tb.tie
     checks: list[Check] = []
@@ -242,11 +268,11 @@ def confinement_checks(geom: ColumnGeometry, mat: Materials, lb: LongitudinalBar
         trace.append(TraceStep("Longitud de confinamiento", lo.clause, lo.equation, f"lo = {lo.value:.0f} mm"))
 
     # so (dentro de lo) y separación fuera de lo
-    so = so_max(geom, dissipation, db_min, tie, hx)
+    so = so_max(geom, dissipation, db_min, tie, hx, cover_c_mm)
     checks.append(ratio_check("col.conf.s_lo", so.clause, "Separación del refuerzo transversal en lo",
                               tb.s_lo_mm / so.value, 1.0,
                               equation=f"s = {tb.s_lo_mm:.0f} mm ≤ {so.equation} = {so.value:.0f} mm"))
-    sm = s_mid_max(geom, dissipation, db_min, tie, tb.s_lo_mm)
+    sm = s_mid_max(geom, dissipation, db_min, tie, tb.s_lo_mm, cover_c_mm)
     checks.append(ratio_check("col.conf.s_mid", sm.clause, "Separación del refuerzo transversal fuera de lo",
                               tb.s_mid_mm / sm.value, 1.0,
                               equation=f"s = {tb.s_mid_mm:.0f} mm ≤ {sm.equation} = {sm.value:.0f} mm"))

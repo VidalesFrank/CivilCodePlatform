@@ -66,6 +66,27 @@ def test_aa_no_es_un_area():
         TieForce(Aa=4.0, Pu_max_column_kN=1000.0)  # ARCO: "Aa_Tribu (m²)"
 
 
+def test_factor_de_amarre_no_menor_que_el_de_a3642():
+    """A.3.6.4.2: T no menor de 0.25·Aa·P ⇒ factor 0.20 se rechaza; 0.30 (más exigente) se permite:
+    T = 0.30·0.25·1600 = 120 kN."""
+    with pytest.raises(ValueError, match="A.3.6.4.2"):
+        TieForce(Aa=0.25, Pu_max_column_kN=1600.0, factor=0.20)
+    assert TieForce(Aa=0.25, Pu_max_column_kN=1600.0, factor=0.30).T_kN == pytest.approx(120.0)
+
+
+@pytest.mark.parametrize("level", ["DES", "DMO", "DMI"])
+def test_fuerza_de_amarre_rige_en_los_tres_niveles(level):
+    """A.3.6.4.2 no distingue zona de amenaza ni nivel de disipación: VF1 (T = 0.25·0.25·1600 = 100 kN)
+    tiene GB-AX-T y GB-AX-C en DES, DMO y DMI, con la cita de A.3.6.4.2 y sin «pendiente»."""
+    res = module().check(VF1, VF1_R, EMPTY, opts(level))
+    c = ids(res)
+    assert {"GB-AX-T", "GB-AX-C"} <= set(c)
+    from engine.design.grade_beam.levels import rules_for
+    clause = rules_for(level).tie_clause
+    assert "A.3.6.4.2" in clause and "pendiente" not in clause
+    assert ("amenaza sísmica baja" in clause) is (level == "DMI")
+
+
 def test_sin_fuerza_de_amarre_es_error_salvo_renuncia_explicita():
     with pytest.raises(ValueError, match="amarre"):
         GradeBeamInput(VF1_G, M21)

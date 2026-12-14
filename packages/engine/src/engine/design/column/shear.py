@@ -16,7 +16,9 @@ Verificaciones:
       Pu < Ag·f'c/20 (C.21.6.5.2).
     DMO (C.21.3.3): φVn ≥ menor de (a) (Mn,sup + Mn,inf)/ln y (b) el cortante máximo de las
       combinaciones con E tomado como 2.0·E (C.21.3.3(b)), entregado por el usuario.
-    DMI: solo cortante del análisis.
+    DMI: cortante del análisis; además, por C.21.2.3, en cada eje con ln ≤ 5·c1 (c1 = dimensión de
+      la columna en la dirección de la luz para la que se determinan los momentos: dim_y para V2,
+      dim_x para V3, D en circulares) el cortante de diseño de C.21.3.3 como en DMO.
 - φ = 0.60 (C.9.3.4(a)) cuando Vn < cortante asociado a Mn ((Mn,sup + Mn,inf)/ln, fy, φ = 1),
   en combinaciones sísmicas de estructuras DES y DMO (C.9.3.4 rige ambas); DMI no.
 """
@@ -32,9 +34,9 @@ from ..common.interaction import PMCurve, Section, pm_curve
 from ..common.materials import Materials
 from ..common.phi import PHI_SHEAR, PHI_SHEAR_SEISMIC
 from ..common.shear import s_max_shear, vc_with_axial, vs_max
-from ..types import Check, Demand, Dissipation, TraceStep
+from ..types import Check, Demand, TraceStep
 from .inputs import ColumnGeometry, ColumnInput, LongitudinalBars, Shape, TransverseBars
-from .levels import rules
+from .levels import Level, rules
 
 
 @dataclass(frozen=True)
@@ -133,7 +135,7 @@ class CapacityShear:
 
 
 def capacity_shear(inp: ColumnInput, sec: Section, axis: str, demands: Sequence[Demand],
-                   dissipation: Dissipation) -> CapacityShear:
+                   dissipation: Level) -> CapacityShear:
     geom, mat = inp.geometry, inp.materials
     ln_m = geom.clear_height_mm / 1e3
     seis = [d for d in demands if d.seismic] or list(demands)
@@ -157,15 +159,32 @@ def capacity_shear(inp: ColumnInput, sec: Section, axis: str, demands: Sequence[
               f"Vc = 0 en lo: {'sí' if vc0 else 'no'} (Pu,min = {P_lo:.0f} vs Ag·f'c/20 = {Ag_fc_20:.0f} kN)")
         return CapacityShear(axis, True, Mpr, top, bot, Vm, Vu_max, Ve, V_Mn, vc0, P_lo,
                              R.capacity_clause, eq)
-    if R.capacity == "mn_or_amplified_e":
+    short = ""
+    if R.capacity == "short_mn_or_amplified_e" and R.short_column_ratio is not None:
+        c1 = c1_mm(geom, axis)
+        if geom.clear_height_mm > R.short_column_ratio * c1:
+            return CapacityShear(axis, False, Mn, Mn, Mn, V_Mn, Vu_max, 0.0, V_Mn, False, P_lo, "", "")
+        short = (f"ln = {geom.clear_height_mm:.0f} ≤ {R.short_column_ratio:g}·c1 = "
+                 f"{R.short_column_ratio * c1:.0f} mm (C.21.2.3) ⇒ C.21.3.3: ")
+    if R.capacity in ("mn_or_amplified_e", "short_mn_or_amplified_e"):
         vb = inp.shear_amplified_e_v2_kN if axis in ("2", "r") else inp.shear_amplified_e_v3_kN
         if axis == "r" and inp.shear_amplified_e_v3_kN is not None and vb is not None:
             vb = max(vb, inp.shear_amplified_e_v3_kN)
         Ve = min(V_Mn, vb) if vb is not None else V_Mn
-        eq = (f"Mn(fy, φ=1, Pu∈[{P_lo:.0f}, {P_hi:.0f}] kN) = {Mn:.1f} kN·m; (a) 2·Mn/ln = {V_Mn:.1f} kN; "
+        eq = (f"{short}Mn(fy, φ=1, Pu∈[{P_lo:.0f}, {P_hi:.0f}] kN) = {Mn:.1f} kN·m; (a) 2·Mn/ln = {V_Mn:.1f} kN; "
               f"(b) combinaciones con 2.0·E = {'—' if vb is None else f'{vb:.1f}'} kN ⇒ Ve = {Ve:.1f} kN")
         return CapacityShear(axis, True, Mn, Mn, Mn, V_Mn, Vu_max, Ve, V_Mn, False, P_lo, R.capacity_clause, eq)
     return CapacityShear(axis, False, Mn, Mn, Mn, V_Mn, Vu_max, 0.0, V_Mn, False, P_lo, "", "")
+
+
+def c1_mm(geom: ColumnGeometry, axis: str) -> float:
+    """c1 (C.2): dimensión de la columna en la dirección de la luz para la que se determinan los
+    momentos. V2 (eje "2", fuerza en y, momento M3) ⇒ dim_y; V3 ⇒ dim_x; circular ⇒ D."""
+    if axis == "2":
+        return geom.dim_y
+    if axis == "3":
+        return geom.dim_x
+    return geom.D_mm
 
 
 # --------------------------------------------------------------------- resistencias
@@ -175,7 +194,7 @@ def vs_kN(Av_mm2: float, s_mm: float, d_mm: float, fyt: float) -> float:
     return Av_mm2 * fyt * d_mm / s_mm / 1e3
 
 
-def phi_for(Vn_kN: float, cap: CapacityShear, seismic: bool, dissipation: Dissipation,
+def phi_for(Vn_kN: float, cap: CapacityShear, seismic: bool, dissipation: Level,
             company: dict[str, object]) -> float:
     """C.9.3.4(a): 0.60 si Vn < cortante asociado a Mn (estructuras con capacidad sísmica)."""
     rule = rules(dissipation).phi_060
@@ -193,7 +212,7 @@ class ShearOutcome:
 
 
 def shear_checks(inp: ColumnInput, sec: Section, lb: LongitudinalBars, tb: TransverseBars,
-                 demands: Sequence[Demand], dissipation: Dissipation, clear_cover_mm: float,
+                 demands: Sequence[Demand], dissipation: Level, clear_cover_mm: float,
                  umbral: float, company: dict[str, object]) -> ShearOutcome:
     geom, mat = inp.geometry, inp.materials
     fyt = mat.fyt

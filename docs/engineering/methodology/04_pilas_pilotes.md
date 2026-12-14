@@ -134,7 +134,7 @@ C/D_5 = 0.90 · fy · (N · Ab)[mm²] / (|P_Traccion|[kN] · 1000)
     si P_Traccion ≥ 0 → C/D = 0 ("no aplica")
 ```
 - φ = 0.90 de tracción: NSR-10 **C.9.3.2.1** (secciones controladas por tracción). ARCO cita C.9.3.2.2 en el comentario (`PilaService.vb:91`) → cita errada.
-- Los coeficientes 0.25/0.33/0.35·f'c **no son de NSR-10 Título C** (los criterios HTML dicen "NSR-10 C.15", que no los contiene). Su origen probable es el límite de esfuerzo en pilotes vaciados in situ de códigos de cimentaciones (p. ej. IBC 1810.3.2.6 / ACI 543R, ~0.33f'c en servicio) o NSR-10 Título H *(verificar)*. Tratar como **[EMPRESA]** configurable hasta que el ingeniero indique la fuente.
+- Los coeficientes 0.25/0.33/0.35·f'c **sí son de NSR-10**: C.15.11.3 (C.15-2 a C.15-5; contrastado con el texto oficial 2026-12-14). Nota original, superada: Su origen probable es el límite de esfuerzo en pilotes vaciados in situ de códigos de cimentaciones (p. ej. IBC 1810.3.2.6 / ACI 543R, ~0.33f'c en servicio) o NSR-10 Título H *(verificar)*. Tratar como **[EMPRESA]** configurable hasta que el ingeniero indique la fuente.
 - `MinChequeoEsfuerzos` = mínimo de los que aplican (> 0, no ∞), **redondeado a 2 decimales** (`PilaService.vb:111-120`); `CumpleEsfuerzos` = mín > 0 y ≥ `UMBRAL_CD` (`:127-130`). Sin ningún chequeo → "Revisar".
 
 #### 3.1.4 Capacidad geotécnica (punta + fuste)
@@ -290,7 +290,7 @@ Advertencia si ρ < 1 % o ρ > 8 %   ("C.10.9.1")
 C/D_c = φPn/Pu_max  (si Pu_max > 0) ;  C/D_t = φTn/|Pu_min|  (si Pu_min < 0)
 ```
 Agregado por dado: por cada `TipoPilote` presente, peor Pu_max y Pu_min del grupo de ese tipo; gobierna el mínimo entre tipos (`:446-485`).
-- El 1 % de C.10.9.1 es para columnas; para pilotes/pilas la cuantía mínima es otra (C.21.12.4 en zonas sísmicas, o criterio de Título H) *(verificar)* → la advertencia puede ser excesiva (el propio test de referencia tiene ρ = 0.42 %).
+- El 1 % de C.10.9.1 es para columnas; para pilotes y cajones vaciados en sitio la cuantía mínima es la de la Tabla C.15.11-1 (0.25 % DMI, 0.5 % DES/DMO) → la advertencia de ARCO es excesiva (el propio test de referencia tiene ρ = 0.42 %).
 - No usa espiral aunque exista; no considera momento en la cabeza (solo en dado flexible, §3.2.8).
 
 #### 3.2.5 Puntal-tensor del dado
@@ -680,7 +680,7 @@ Fixtures: P1, P2, P4 (columna ARCO), G1–G4, S1 (excepto el C/D del tensor, que
 
 ## 10. Dudas para el ingeniero
 
-1. **Coeficientes 0.25 / 0.33 / 0.35·f'c** de los chequeos 1–4: ¿cuál es la fuente (NSR-10 Título H, NSR-98, IBC/ACI 543, estudio de suelos)? ¿Se aplican sobre Ag del fuste aunque haya acero? ¿Se mantienen en CivilCode?
+1. ~~**Coeficientes 0.25 / 0.33 / 0.35·f'c**~~ Fuente encontrada: NSR-10 C.15.11.3, ecuaciones C.15-2 a C.15-5 (C.15-6 para la tracción). Se mantienen como criterio de empresa por defecto (decisión del ingeniero). Pregunta original: ¿cuál es la fuente (NSR-10 Título H, NSR-98, IBC/ACI 543, estudio de suelos)? ¿Se aplican sobre Ag del fuste aunque haya acero? ¿Se mantienen en CivilCode?
 2. **Umbral 0.90 en verificaciones geotécnicas admisibles** (punta+fuste, Qc/Qt): ¿se acepta igual que en estructurales, o para geotecnia el límite debe ser 1.00?
 3. **Mu y Vu resultantes**: ¿confirmas que se debe usar √(MX²+MY²) y √(FX²+FY²) en sección circular (ARCO usa el máximo componente)?
 4. **Nu en cortante**: ¿la inversión `FT = −1` fue intencional (no contar la compresión) o es un error? ¿Usamos C.11-4 / C.11-8 con su signo?
@@ -688,7 +688,7 @@ Fixtures: P1, P2, P4 (columna ARCO), G1–G4, S1 (excepto el C/D del tensor, que
 6. **Recubrimiento de pilas**: ¿75 mm al centroide es criterio fijo o debe venir del proyecto (NSR-10 C.7.7.1: 75 mm libres contra suelo)?
 7. **Pilas huecas**: ¿se usan en la práctica? Si sí, implementar DI y cortante de anillo; si no, eliminar el subtipo.
 8. **Sin campana (Dc = 0)**: confirmar área de punta = π·Df²/4.
-9. **Requisitos sísmicos de pilotes (C.21.12.4)**: cuantía mínima longitudinal, longitud de la zona confinada superior y ρs a exigir en DES/DMO.
+9. ~~**Requisitos sísmicos de pilotes (C.21.12.4)**~~ Resuelta con el texto oficial (2026-12-14): Tabla C.15.11-1 por nivel, C.21.12.4 solo DES y Nota de la Tabla para rótula en la cabeza — ver §12.1.
 10. **Separación servicio/último en Pilotes**: ¿el usuario debe seleccionar dos listas (servicio para Qc/Qt, último para estructural/STM/punzonamiento), como en Pilas?
 11. **Convención de signo de MY** en el reparto del grupo (§2.3) y ejes locales del Pier: ¿hay un caso ETABS de verificación?
 12. **Peso del dado y suelo**: ¿con qué factor en compresión última, servicio y levantamiento (0.9D)?
@@ -756,42 +756,60 @@ Rutas relativas a `C:\00_PERSONALES\00_PROGRAMAS\04_ARCO\ARCO_Programa\`.
 
 ## 12. Matriz de requisitos por nivel de disipación
 
-> Implementada en `engine.design.pier.levels` (filas R) y `engine.design.pile_cap.levels` (filas K)
-> el 2026-12-14 (módulos v0.1.0). Regla 6 del contrato: cada fila tiene una rama explícita por nivel;
-> los tests `test_pier_levels.py` y `test_pilecap_levels.py` cubren los tres niveles.
-> *(verificar)* = pendiente de contrastar con el texto oficial NSR-10 (en particular el alcance de
-> C.21.12 en DMO, ver duda 9 de §10).
+> Implementada en `engine.design.pier.levels` (filas R) y `engine.design.pile_cap.levels` (filas K).
+> Regla 6 del contrato: cada fila tiene una rama explícita por nivel; los tests `test_pier_levels.py`
+> y `test_pilecap_levels.py` cubren los tres niveles. **Rehecha el 2026-12-14 contra el texto oficial
+> NSR-10**: los pilotes y cajones vaciados en sitio se rigen por la **Tabla C.15.11-1** (C.15.11.5.1),
+> con una columna DMI y otra DES/DMO; C.21.12.4 rige **solo DES** (C.21.12.1.1). La versión anterior
+> aplicaba en DMO reglas de columnas DMO por analogía (so, ρs, gancho sísmico, zona 5D) y ρmin
+> = 0.5 % por C.10.8.4 en los tres niveles: sin base en el texto.
+>
+> **Rótula en la cabeza** (Nota de la Tabla C.15.11-1, columna DES/DMO): si el diseño prevé
+> disipación inelástica en la zona superior se cumplen los requisitos del Capítulo C.21 en la zona
+> confinada. Entrada `PierInput.head_plastic_hinge` / `PileType.head_plastic_hinge`; por defecto
+> **sí en DES** (criterio CivilCode: la cabeza empotrada en el dado concentra el momento sísmico,
+> CR21.12.4.4; ACI 318-08 §21.12.4.4 cita 21.6.4.2 a 21.6.4.4), **no en DMO**; en DMI la Nota no
+> aplica (se ignora con advertencia).
 
-### 12.1 Pilas y pilotes (sección del fuste) — `engine.design.pier`
+### 12.1 Pilas y pilotes vaciados en sitio (sección del fuste) — `engine.design.pier`
 
 | # | Requisito | DES | DMO | DMI |
 |---|---|---|---|---|
-| R1 | Cuantía longitudinal mínima | ρ ≥ 0.005 = 0.01·(Ag/2): C.10.9.1 con Ag reducida de C.10.8.4 *(verificar C.21.12.4)* | ídem | ídem |
-| R2 | Número mínimo de barras | 6 (C.10.9.2) | 6 | 6 |
-| R3 | Zona confinada superior | max(5D, 1.8 m) + tramo sin soporte lateral (C.21.12.4.4(a)(b)) | ídem *(verificar alcance de C.21.12 en DMO)* | no hay |
-| R4 | ρs en la zona (espiral **y** aros circulares) | max(0.12f'c/fyt, 0.45(Ag/Ach − 1)f'c/fyt) — C.21.12.4.4 → C.21.6.4.4(a) | 0.08f'c/fyt; + C.10-5 si espiral (analogía C.21.3.5.7 columnas DMO) *(verificar)* | — |
-| R5 | Separación en la zona | so = min(D/4, 6db, 100 + (350 − hx)/3 ∈ [100,150]) — C.21.6.4.3, hx = cuerda entre barras | min(8db, 16dbe, D/3, 150) (analogía C.21.3.5.6) *(verificar)* | — |
-| R6 | Fuera de la zona (toda la pila en DMI) | espiral: ρs ≥ C.10-5 y paso libre 25–75 mm (C.10.9.3, C.7.10.4.3); aros: s ≤ min(16db, 48dbe, D) (C.7.10.5.2) | ídem | ídem |
-| R7 | Longitud del refuerzo longitudinal | con tracción: toda la pila (C.21.12.4.2); sin tracción: max(zona R3, z(M=0) + ld) | ídem *(verificar)* | con tracción: toda la pila (criterio); sin tracción: z(M=0) + ld |
-| R8 | Gancho de aros | sísmico 135° (C.21.12.4.4 → C.21.6.4.2) | sísmico *(verificar)* | 90° (C.7.1.3) |
-| R9 | φ cortante | 0.75 (C.9.3.2.3); sin cortante por capacidad *(verificar, duda 20)* | 0.75 | 0.75 |
-| R10 | Esfuerzos axiales 0.25/0.33/0.35·f'c | [EMPRESA] E3, igual en los tres niveles (company `pier_axial_coefs`, `None` desactiva) | ídem | ídem |
+| R1 | Cuantía longitudinal mínima | ρ ≥ 0.0050 (Tabla C.15.11-1) | 0.0050 (Tabla) | 0.0025 (Tabla) |
+| R2 | Número mínimo de barras | 4 (Tabla); 6 con espiral (C.10.9.2) | ídem | ídem |
+| R3 | f'c mínimo | 17.5 MPa (Tabla) | 17.5 MPa | 17.5 MPa |
+| R4 | Zona superior de la Tabla | s ≤ 75 mm en los 1.20 m superiores | s ≤ 75 mm en 1.20 m | s ≤ 100 mm en los 0.60 m superiores |
+| R5 | Zona sísmica superior | max(5D, 1.8 m) + tramo sin soporte lateral, refuerzo según C.21.6.4.2 (espiral C.7.10.4 o estribo cerrado de confinamiento) — C.21.12.4.4(a)(b) | no se exige (C.21.12.1.1) | no se exige |
+| R6 | Rótula en la cabeza (Nota de la Tabla) — por defecto | sí: so = min(D/4, 6db, 100 + (350 − hx)/3 ∈ [100,150]) (C.21.6.4.3) y ρs ≥ max(0.12f'c/fyt, C.10-5) (C.21.6.4.4(a)) en la zona R5 | no; si se declara: so = min(8db, 16dbe, D/3, 150) (C.21.3.5.6(a)-(d)), ρs ≥ max(0.08f'c/fyt, C.10-5) (C.21.3.5.5), zona max(5D, 1.8 m) por analogía con C.21.12.4.4 *(criterio)* | no aplica |
+| R7 | Longitud de la zona con `pitch_conf_mm` | max(R4, R5, R6) ≤ L | max(R4, R6) | R4 |
+| R8 | Calibre mínimo de estribos | Nº3 hasta D = 750 mm, Nº4 mayores (Tabla) | ídem | Nº2 hasta D = 500 mm, Nº3 mayores (Tabla) |
+| R9 | Separación en el resto de la zona armada | s ≤ 16 db (Tabla) | ídem | ídem |
+| R10 | Longitud armada sin tracción | max(L/2, 6 m) (Tabla), zona R7, z(M=0) + ld (C.12.10.3), estación con momento + ld (C.15.11.4), longitud del estudio geotécnico | ídem | max(L/3, 4 m) (Tabla) + ídem |
+| R11 | Longitud armada con tracción | toda la pila salvo que el estudio geotécnico defina una menor (C.15.11.3(c)) + continuidad C.21.12.4.2 | C.15.11.3(c) | C.15.11.3(c) |
+| R12 | Gancho de aros | sísmico (C.21.12.4.4 → C.21.6.4.2) | 90° (C.7.1.3); sísmico con rótula (C.21.3.5.8) | 90° (C.7.1.3) |
+| R13 | Esfuerzos axiales 0.25 / 0.33 / 0.35 / 0.35·f'c·Ag | C.15.11.3 (C.15-2 a C.15-5), igual en los tres niveles; normativos: company `pier_axial_coefs` solo los hace más estrictos y no se pueden desactivar | ídem | ídem |
+| R14 | φ cortante | 0.75 (C.9.3.2.3); sin cortante por capacidad *(duda 20)* | 0.75 | 0.75 |
 
 Comunes (no varían): P-M con momento resultante (contorno a Pu y radial, gobierna el menor),
-tracción 0.9·fy·Ast (C.9.3.2.1), cortante con Vu resultante y Nu con signo (C.11-4 / C.11-8,
-bw = D, d = 0.8D, Av = 2Ab), Av,min y s,max (C.11.4.6, C.11.4.5), Vs ≤ 0.66√f'c·bw·d,
-ρ ≤ 0.08, separación libre C.7.6.3, calibre mínimo del transversal, geotecnia admisible con
-cargas de servicio (punta con área de fuste si no hay campana, tracción solo con f_up declarada).
+tracción 0.9·fy·Ast (C.9.3.2.1, C.15-6), cortante con Vu resultante y Nu con signo (C.11-4 /
+C.11-8, bw = D, d = 0.8D, Av = 2Ab), Av,min y s,max (C.11.4.6, C.11.4.5), Vs ≤ 0.66√f'c·bw·d,
+ρ ≤ 0.08, separación libre C.7.6.3, espiral en toda la pila con ρs ≥ C.10-5 (C.10.9.3), paso libre
+25–75 mm (C.7.10.4.3) y calibre ≥ 10 mm (C.7.10.4.2), geotecnia admisible con cargas de servicio
+(punta con área de fuste si no hay campana, tracción solo con f_up declarada, H.4.4.1).
+
+Simplificación: un solo paso `pitch_conf_mm` en toda la zona R7. En DES sin rótula declarada la
+zona C.21.12.4.4 (≥ 1.8 m) queda con el paso de la Tabla (75 mm) también por debajo de 1.20 m:
+conservador.
 
 ### 12.2 Dado y grupo — `engine.design.pile_cap`
 
 | # | Requisito | DES | DMO | DMI |
 |---|---|---|---|---|
-| K1 | Anclaje de las barras de la columna en el dado | desarrolladas a tracción, gancho 90° (ldh, C.21.12.2.1) | ídem *(verificar alcance)* | ldc a compresión (C.15.8.2); ldh si la columna tiene tracción |
-| K2 | Refuerzo superior con levantamiento | As,sup ≥ 0.0018·b·h (C.21.12.2.4) + flexión calculada | solo flexión calculada (C.15.4.1) *(verificar)* | solo flexión calculada |
-| K3 | Anclaje del refuerzo del pilote en el dado a tracción | ldh/ld (C.21.12.4.2) | ídem *(verificar)* | ldh/ld para la tracción calculada; compresión: ldc (C.12.3.2) |
-| K4 | Vigas de amarre entre dados | requeridas en dos direcciones (C.21.12.3) — se reporta, módulo `grade_beam` | C.21.12.3 *(verificar)* / C.15.13 | C.15.13 *(verificar)* |
-| P3–P6 | Confinamiento de los pilotes | filas R3–R6 con la sección de cada tipo de pilote | ídem | ídem |
+| K1 | Anclaje de las barras de la columna en el dado | desarrolladas a tracción, gancho 90° (ldh, C.21.12.2.1) | [EMPRESA] criterio de C.21.12.2.1 (rige solo DES) | ldc a compresión (C.15.8.2); ldh si la columna tiene tracción (C.15.8.1.2(b)) |
+| K2 | Refuerzo superior con levantamiento | As,sup ≥ 0.0018·b·h (C.21.12.2.4 → C.10.5) + flexión calculada | solo flexión calculada (C.15.4.1) | solo flexión calculada |
+| K3 | Anclaje del refuerzo del pilote en el dado | ld a **tracción** sin reducción por exceso (C.15.11.2), con o sin tracción calculada; con tracción además C.21.12.4.2 | C.15.11.2; con tracción C.15.11.3(c) | ídem DMO |
+| K4 | Vigas de amarre entre dados | C.15.13 + C.21.12.3 (refuerzo continuo, b ≥ luz/20 ≤ 450 mm, estribos ≤ min(b/2, 300)); fuerza ≥ 0.25·Aa·Pu (C.15.13.1(a) → A.3.6.4.2) — módulo `grade_beam`, el dado la reporta si se da `Aa` | C.15.13 + A.3.6.4.2 | C.15.13 + A.3.6.4.2 |
+| P1–P14 | Pilotes del dado | filas R1–R14 con la sección de cada tipo (incluye esfuerzos axiales C.15.11.3 con las reacciones por pilote) | ídem | ídem |
 
 Comunes (no varían): reparto rígido con tensor completo + excentricidad columna–grupo + V·h +
 peso del dado/relleno (×1.0 servicio, ×1.2 / ×0.9 mayoradas); geotecnia por pilote con su tipo
@@ -829,5 +847,9 @@ nodos CCC/CCT, **tensor por franja** con las barras dentro de la franja y anclaj
 - 19. ¿El momento por carga lateral en la cabeza del pilote se toma como V·Lf/2 (cabeza empotrada,
   longitud equivalente del geotecnista) o se exige un análisis p-y?
 - 20. ¿Se exige cortante por capacidad (Ve con Mpr) en pilas DES, como en columnas (C.21.6.5)?
-- 21. ¿Se acepta ρmin = 0.5 % (C.10.8.4) para pilas y pilotes en los tres niveles o el ingeniero
-  prefiere otro valor por nivel (p. ej. 0.25 % DMI)?
+- 21. ~~ρmin por nivel~~ Resuelta con el texto oficial: Tabla C.15.11-1 (0.25 % DMI, 0.5 % DES/DMO).
+- 22. Rótula en la cabeza por defecto en DES (criterio CivilCode) y, en DMO con rótula declarada, la
+  longitud de zona max(5D, 1.8 m) por analogía con C.21.12.4.4: confirmar con el ingeniero.
+- 23. C.21.12.4.6 (pilotes de edificaciones de uno o dos pisos con muros de carga livianos, exentos
+  de C.21.12.4.4) no está implementada: el ingeniero puede declarar `head_plastic_hinge=False`, pero
+  la zona C.21.12.4.4 y el gancho sísmico siguen exigiéndose en DES.

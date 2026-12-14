@@ -4,18 +4,20 @@ check(): verificaciones geotécnicas con cargas de SERVICIO y estructurales con 
 MAYORADAS (separadas: ARCO las mezclaba en Pilotes), más detallado por nivel de disipación.
 
 design() — D, L y campana son datos (geotecnia/arquitectura):
-1. Enumera armados longitudinales (calibre ∈ permitidos #5–#11, N ≥ 6) con ρmin(nivel) ≤ ρ ≤
+1. Enumera armados longitudinales (calibre ∈ permitidos #5–#11, N ≥ 4 de la Tabla C.15.11-1 y
+   ≥ 6 con espiral, C.10.9.2) con ρmin(nivel, Tabla C.15.11-1) ≤ ρ ≤
    company["pier_rho_max_design"] (0.04 por defecto, ≤ 0.08 de C.10.9.1) y separación libre
    C.7.6.3; ordena por (Ast, N).
 2. Primer armado que cumple P-M con momento resultante en TODAS las combinaciones mayoradas,
    por los dos métodos (corte horizontal y radial): filtro φPn,max, contorno grueso, contorno
    completo.
-3. Refuerzo transversal: menor calibre (≥ C.7.10.5.1) con el que la separación en la zona
-   confinada (so del nivel, ρs del nivel, cortante con Vu resultante y Nu con signo, Av,min,
-   s,max de C.11.4.5, paso libre de espiral) y fuera de ella (C.10.9.3 / C.7.10.5.2, cortante)
-   queda ≥ s,min (espiral: 25 mm libres; aros: company["s_min_mm"] = 75). Redondea hacia abajo
-   a company["s_step_mm"] (10 mm espiral, 25 mm aros).
-4. Longitudes: zona confinada y refuerzo longitudinal requeridos, redondeados a 0.1 m (≤ L);
+3. Refuerzo transversal: menor calibre (≥ Tabla C.15.11-1 según D) con el que la separación en
+   la zona superior (Tabla; con rótula so y ρs del C.21 del nivel; cortante con Vu resultante y
+   Nu con signo, Av,min, s,max de C.11.4.5, paso libre de espiral) y en el resto de la zona
+   armada (16 db, C.10.9.3 si espiral, cortante) queda ≥ s,min (espiral: 25 mm libres; aros:
+   company["s_min_mm"] = 75). Redondea hacia abajo a company["s_step_mm"] (10 mm espiral,
+   25 mm aros).
+4. Longitudes: zona superior y refuerzo longitudinal requeridos, redondeados a 0.1 m (≤ L);
    traslapo clase B si exceden la barra comercial.
 5. Ejecuta check(). Si la geotecnia no cumple, advierte el diámetro de campana necesario.
 """
@@ -35,9 +37,11 @@ from .detailing import (
     confinement_checks,
     conf_zone_required_m,
     core_areas,
+    fc_check,
     length_checks,
     long_length_required,
     longitudinal_checks,
+    min_bars,
     min_clear_spacing_mm,
     pitch_max_general,
     pitch_max_zone,
@@ -48,12 +52,12 @@ from .detailing import (
 from .flexure import CircularEvaluator, PMPoint, build_section, governing, pm_checks
 from .geotech import bell_diameter_required_m, geotech_checks, self_weight_kN
 from .inputs import PierInput, PierReinforcement, TransverseKind
-from .levels import rules
+from .levels import required_hook, rules
 from .shear import shear_checks, shear_section, vu_of
 
 MODULE_VERSION = "0.1.0"
 DEFAULT_LONG_BARS = ("#5", "#6", "#7", "#8", "#9", "#10", "#11")
-TIE_BARS = ("#3", "#4", "#5")
+TIE_BARS = ("#2", "#3", "#4", "#5")
 
 
 # =============================================================================== demandas
@@ -80,6 +84,11 @@ def pm_points(factored: list[Demand]) -> list[PMPoint]:
     return [PMPoint(d.combo, d.station_m, d.P, d.M3, d.M2) for d in factored]
 
 
+def moment_depth_m(factored: list[Demand]) -> float:
+    """Estación más profunda con momento mayorado (la longitud armada debe cubrirla + ld)."""
+    return max((d.station_m for d in factored if math.hypot(d.M2, d.M3) > 1e-9), default=0.0)
+
+
 def _has_tension(inp: PierInput, service: list[Demand], factored: list[Demand]) -> bool:
     W = self_weight_kN(inp.geometry, inp.geotech) if inp.geotech is not None else 0.0
     return any(d.P < 0 for d in factored) or any(d.P + W < 0 for d in service)
@@ -95,7 +104,11 @@ def evaluate(inp: PierInput, reinf: PierReinforcement, demands: DemandSet, opts:
     level, umbral, company = opts.dissipation, opts.umbral_cd, opts.company
     kind = inp.transverse_kind
     cover = inp.cover_mm
+    hinge = inp.head_plastic_hinge
     warnings: list[str] = list(extra_warnings)
+    if hinge and rules(level).hinge is None:
+        warnings.append(f"{level}: la Nota de la Tabla C.15.11-1 (rótula en la cabeza) no aplica a este nivel; "
+                        "head_plastic_hinge se ignora")
     trace: list[TraceStep] = list(extra_trace)
     checks: list[Check] = []
 
@@ -127,8 +140,9 @@ def evaluate(inp: PierInput, reinf: PierReinforcement, demands: DemandSet, opts:
     checks += pm_checks(ev, pm_points(factored), umbral)
 
     # --- detallado y confinamiento por nivel
-    checks += longitudinal_checks(geom, reinf, level, cover, opts.aggregate_max_mm, company)
-    conf = confinement_checks(geom, mat, reinf, kind, level, cover)
+    checks.append(fc_check(mat, level))
+    checks += longitudinal_checks(geom, reinf, level, cover, opts.aggregate_max_mm, company, kind=kind)
+    conf = confinement_checks(geom, mat, reinf, kind, level, cover, hinge=hinge)
     checks += conf.checks
     trace += conf.trace
 
@@ -143,12 +157,13 @@ def evaluate(inp: PierInput, reinf: PierReinforcement, demands: DemandSet, opts:
 
     # --- longitudes
     has_t = _has_tension(inp, service, factored)
-    l_checks, l_trace, long_len, splice = length_checks(geom, mat, reinf, level, has_t, conf_len, company)
+    l_checks, l_trace, long_len, splice = length_checks(geom, mat, reinf, level, has_t, conf_len, company,
+                                                        moment_depth_m(factored))
     checks += l_checks
     trace += l_trace
 
     out_checks = tuple(checks)
-    out_reinf = replace(reinf, conf_length_m=conf_len if conf_len > 0 else None, long_length_m=long_len,
+    out_reinf = replace(reinf, conf_length_m=conf_len, long_length_m=long_len,
                         splice_length_mm=splice)
     return DesignResult(
         element_type=ElementType.PIER, module_version=MODULE_VERSION,
@@ -173,10 +188,10 @@ def candidates(inp: PierInput, opts: DesignOptions) -> list[PierReinforcement]:
     geom = inp.geometry
     rmin = rho_min(opts.dissipation, opts.company)
     rmax = min(float(opts.company.get("pier_rho_max_design", 0.04)), RHO_MAX)
-    nmin = rules(opts.dissipation).min_bars
+    nmin, _ = min_bars(opts.dissipation, inp.transverse_kind)
+    tie = bar(f"#{tie_bar_min(geom, opts.dissipation, inp.transverse_kind)[0]}")
     out: list[tuple[float, int, PierReinforcement]] = []
     for b in _long_bars(opts):
-        tie = bar(f"#{tie_bar_min(b)}")
         for n in range(nmin, 120):
             rho = n * b.area_mm2 / geom.Ag_mm2
             if rho > rmax:
@@ -190,9 +205,9 @@ def candidates(inp: PierInput, opts: DesignOptions) -> list[PierReinforcement]:
     return [t[2] for t in out]
 
 
-def _tie_set(opts: DesignOptions, b: Bar) -> tuple[Bar, ...]:
+def _tie_set(inp: PierInput, opts: DesignOptions) -> tuple[Bar, ...]:
     pool = TIE_BARS if opts.allowed_bars is None else tuple(x for x in opts.allowed_bars if bar(x).label in TIE_BARS)
-    nmin = tie_bar_min(b)
+    nmin, _ = tie_bar_min(inp.geometry, opts.dissipation, inp.transverse_kind)
     out = tuple(t for t in sorted({bar(x) for x in pool}) if t.number >= nmin)
     return out or (bar(f"#{nmin}"),)
 
@@ -203,28 +218,26 @@ def design_transverse(inp: PierInput, reinf: PierReinforcement, factored: list[D
     level, kind, cover = opts.dissipation, inp.transverse_kind, inp.cover_mm
     spiral = kind == TransverseKind.SPIRAL
     step = float(opts.company.get("s_step_mm", 10.0 if spiral else 25.0))
-    zone = conf_zone_required_m(geom, level)
+    hinge = inp.head_plastic_hinge
     last: PierReinforcement | None = None
-    for tie in _tie_set(opts, reinf.main):
+    for tie in _tie_set(inp, opts):
         s_min = 25.0 + tie.db_mm if spiral else float(opts.company.get("s_min_mm", 75.0))
         ss = shear_section(geom.D_mm, geom.hole_D_mm, geom.Ag_mm2, tie)
         Dc, Ach = core_areas(geom, cover)
         lim_mid: dict[str, float] = {}
         lim_zone: dict[str, float] = {}
-        pg = pitch_max_general(geom, kind, reinf.main, tie)
+        pg = pitch_max_general(geom, level, kind, reinf.main, tie)
         lim_mid[pg.clause] = pg.value
-        rs = rho_s_required(geom, mat, level, kind, cover, in_zone=False)
+        rs = rho_s_required(geom, mat, level, kind, cover, in_zone=False, hinge=hinge)
         if rs is not None:
             lim_mid[f"ρs {rs.clause}"] = tie.area_mm2 * math.pi * Dc / (rs.value * Ach)
-        if zone is not None:
-            pz = pitch_max_zone(geom, level, reinf.main, tie, reinf.n_bars, cover)
-            if pz is not None:
-                lim_zone[pz.clause] = pz.value
-            rz = rho_s_required(geom, mat, level, kind, cover, in_zone=True)
-            if rz is not None:
-                lim_zone[f"ρs {rz.clause}"] = tie.area_mm2 * math.pi * Dc / (rz.value * Ach)
-            if spiral:
-                lim_zone["paso libre ≤ 75 (C.7.10.4.3)"] = 75.0 + tie.db_mm
+        pz = pitch_max_zone(geom, level, reinf.main, tie, reinf.n_bars, cover, hinge)
+        lim_zone[pz.clause] = pz.value
+        rz = rho_s_required(geom, mat, level, kind, cover, in_zone=True, hinge=hinge)
+        if rz is not None:
+            lim_zone[f"ρs {rz.clause}"] = tie.area_mm2 * math.pi * Dc / (rz.value * Ach)
+        if spiral:
+            lim_zone["paso libre ≤ 75 (C.7.10.4.3)"] = 75.0 + tie.db_mm
         # cortante: todas las demandas se aplican a ambas zonas (conservador)
         s_v = math.inf
         s_mx = math.inf
@@ -240,16 +253,15 @@ def design_transverse(inp: PierInput, reinf: PierReinforcement, factored: list[D
                 s_v = min(s_v, ss.Av_mm2 / k)
                 s_mx = min(s_mx, s_max_shear(ss.d_mm, max(Vu / 0.75 - Vc, 0.0), ss.bw_mm, mat).value)
         lim_mid["cortante C.11.4"] = min(s_v, s_mx)
-        if zone is not None:
-            lim_zone["cortante C.11.4"] = min(s_v, s_mx)
+        lim_zone["cortante C.11.4"] = min(s_v, s_mx)
         s_mid = _floor(min(lim_mid.values()), step)
-        s_zone = _floor(min(min(lim_zone.values(), default=math.inf), s_mid), step) if zone is not None else s_mid
+        s_zone = _floor(min(min(lim_zone.values()), s_mid), step)
         cand = replace(reinf, transverse_bar=tie.label, pitch_conf_mm=max(s_zone, step), pitch_mm=max(s_mid, step),
-                       hook=None if spiral else rules(level).hook_required)
+                       hook=None if spiral else required_hook(level, hinge)[0])
         last = cand
         if min(s_zone, s_mid) >= s_min:
             trace.append(TraceStep(
-                "Diseño del refuerzo transversal", f"{rules(level).pitch_clause}, C.10.9.3, C.11.4",
+                "Diseño del refuerzo transversal", f"{rules(level).top_clause}, C.10.9.3, C.11.4",
                 "zona: " + ", ".join(f"{k} = {v:.0f}" for k, v in lim_zone.items() if math.isfinite(v))
                 + "; resto: " + ", ".join(f"{k} = {v:.0f}" for k, v in lim_mid.items() if math.isfinite(v)),
                 f"{tie.label} @ {cand.pitch_conf_mm:.0f} (zona) / {cand.pitch_mm:.0f} mm"))
@@ -260,7 +272,7 @@ def design_transverse(inp: PierInput, reinf: PierReinforcement, factored: list[D
 
 
 def _round_up(v: float, step: float, cap: float) -> float:
-    return min(math.ceil(v / step - 1e-9) * step, cap)
+    return min(round(math.ceil(v / step - 1e-9) * step, 6), cap)
 
 
 class PierModule:
@@ -316,12 +328,11 @@ class PierModule:
             chosen = max(cands, key=lambda c: (c.Ast_mm2, -c.n_bars))
             warnings.append("Ningún armado con ρ ≤ ρmax de diseño cumple flexo-compresión: aumentar D o f'c")
         reinf = design_transverse(inp, chosen, factored, opts, trace, warnings)
-        zone = conf_zone_required_m(geom, opts.dissipation)
-        conf_len = _round_up(zone.value, 0.1, geom.length_m) if zone is not None else 0.0
+        zone = conf_zone_required_m(geom, opts.dissipation, inp.head_plastic_hinge)
+        conf_len = _round_up(zone.value, 0.1, geom.length_m)
         has_t = _has_tension(inp, service, factored)
-        lreq = long_length_required(geom, mat, reinf.main, opts.dissipation, has_t, conf_len)
-        reinf = replace(reinf, conf_length_m=conf_len if zone is not None else None,
-                        long_length_m=_round_up(lreq.value, 0.1, geom.length_m))
+        lreq = long_length_required(geom, mat, reinf.main, opts.dissipation, has_t, conf_len, moment_depth_m(factored))
+        reinf = replace(reinf, conf_length_m=conf_len, long_length_m=_round_up(lreq.value, 0.1, geom.length_m))
         res = evaluate(inp, reinf, demands, opts, extra_trace=tuple(trace), extra_warnings=tuple(warnings))
         # el estribo definitivo cambia rc: si P-M deja de cumplir, se sube al siguiente armado
         if chosen in cands and not all(c.passes for c in res.checks if c.id.startswith("pier.pm")):

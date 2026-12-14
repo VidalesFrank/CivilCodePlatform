@@ -142,6 +142,11 @@ def rho_minimums(inp: WallDesignInput, s: WallSection, mat: Materials, Vu_kN: fl
                           f"ρl ≥ 0.0025 + 0.5(2.5 − {r:.2f})(ρt − 0.0025) = {rl:.5f}")
         case "C.21.9.2.1":  # DES y DMO
             lim = 0.083 * mat.lambda_ * mat.sqrt_fc * s.Acv_mm2 / 1e3
+            b = inp.building
+            if lr.c14_rho_exception and b is not None and b.c21922:
+                return RhoMin(rl14, rt14, f"{lr.c14_rho_exception_clause} → C.14.3.2-3",
+                              f"{b.describe()} ⇒ se permiten las cuantías de C.14.3 "
+                              f"(Vu = {Vu_kN:.0f} kN; 0.083λ√f'c·Acv = {lim:.0f} kN)")
             if Vu_kN <= lim:
                 return RhoMin(rl14, rt14, f"{lr.rho_min_clause} → C.14.3.2-3",
                               f"Vu = {Vu_kN:.0f} ≤ 0.083λ√f'c·Acv = {lim:.0f} kN ⇒ mínimos de C.14.3")

@@ -9,7 +9,9 @@ agregado del dado):
 
 Estructural, por TIPO de pilote con las reacciones mayoradas (peso del dado ×1.2 / ×0.9):
 reutiliza `engine.design.pier` (P-M con momento resultante, tracción, cortante con Nu con
-signo, detallado y confinamiento por nivel). Momento en la cabeza por carga lateral con cabeza
+signo, detallado y confinamiento por nivel de la Tabla C.15.11-1 / C.21.12.4) y, con las
+reacciones de servicio y mayoradas, los esfuerzos axiales de C.15.11.3 (C.15-2 a C.15-5;
+company["pier_axial_coefs"] solo los hace más estrictos). Momento en la cabeza por carga lateral con cabeza
 empotrada: Mu = Vu,i·Lf/2 (Lf = longitud equivalente de empotramiento del tipo; sin Lf se
 advierte que no se verificó). Corrige ARCO: φ fijo 0.65 y Pn = Pu (no el diagrama de diseño).
 """
@@ -21,7 +23,7 @@ from dataclasses import dataclass
 
 from ..common.checks import cd_check
 from ..pier import axial as pier_axial
-from ..pier.detailing import confinement_checks, longitudinal_checks
+from ..pier.detailing import confinement_checks, fc_check, longitudinal_checks
 from ..pier.flexure import CircularEvaluator, PMPoint, build_section, pm_checks
 from ..pier.inputs import PierGeometry, PierReinforcement, TransverseKind
 from ..pier.shear import shear_checks, shear_section
@@ -92,9 +94,10 @@ def _pier_view(pt: PileType) -> tuple[PierGeometry, PierReinforcement | None, bo
     return g, r, has_t
 
 
-def structural_checks(inp: PileCapInput, comp: list[Reactions], tens: list[Reactions], opts: DesignOptions
-                      ) -> PileStructOutcome:
-    """comp: reacciones mayoradas con peso ×máx; tens: con peso ×mín (mismas combinaciones)."""
+def structural_checks(inp: PileCapInput, comp: list[Reactions], tens: list[Reactions], opts: DesignOptions,
+                      service: list[Reactions] | None = None) -> PileStructOutcome:
+    """comp: reacciones mayoradas con peso ×máx; tens: con peso ×mín (mismas combinaciones);
+    service: reacciones de servicio (esfuerzos axiales de C.15.11.3; None ⇒ no se verifican)."""
     umbral, level = opts.umbral_cd, opts.dissipation
     out: list[Check] = []
     warnings: list[str] = []
@@ -118,11 +121,16 @@ def structural_checks(inp: PileCapInput, comp: list[Reactions], tens: list[React
                 for P in (rc.R[i], rt.R[i]):
                     demands.append(Demand(rc.combo, 0.0, P, V2=Vp, seismic=rc.seismic))
                     points.append(PMPoint(rc.combo, 0.0, P, Mp, 0.0))
+        coefs = pier_axial.company_coefs(opts.company)
+        if coefs is not None and service is not None:
+            svc_d = [Demand(r.combo, 0.0, r.R[i], seismic=r.seismic) for r in service for i in idx]
+            out += pier_axial.stress_checks(geom.Ag_mm2, mat, svc_d, demands, coefs, umbral, prefix=prefix)
+        out.append(fc_check(mat, level, prefix=prefix))
         if lat_unchecked:
             warnings.append(f"Pilote {pt.name}: sin longitud de empotramiento (fixity_depth_m) — el momento en la "
                             "cabeza por carga lateral no se verificó")
         if reinf is None:
-            out.append(Check(f"{prefix}.long.rho_min", "C.10.9.1, C.10.8.4, C.21.12.4",
+            out.append(Check(f"{prefix}.long.rho_min", "Tabla C.15.11-1",
                              f"Pilote {pt.name} sin refuerzo longitudinal declarado", "cd", 0.0, 1.0, False,
                              note="Declarar n_bars y bar del tipo de pilote"))
             continue
@@ -131,17 +139,19 @@ def structural_checks(inp: PileCapInput, comp: list[Reactions], tens: list[React
         ev = CircularEvaluator(sec, mat, reinf.n_bars)
         out += pm_checks(ev, points, umbral, prefix=prefix)
         out += pier_axial.tension_check(reinf.Ast_mm2, mat, demands, umbral, prefix=prefix)
-        out += longitudinal_checks(geom, reinf, level, pt.cover_mm, opts.aggregate_max_mm, opts.company, prefix=prefix)
+        out += longitudinal_checks(geom, reinf, level, pt.cover_mm, opts.aggregate_max_mm, opts.company, prefix=prefix,
+                                   kind=pt.transverse_kind)
         ss = shear_section(geom.D_mm, None, geom.Ag_mm2, reinf.tie)
         if not has_trans:
             ss = type(ss)(ss.bw_mm, ss.d_mm, ss.Ag_mm2, 0.0)
             warnings.append(f"Pilote {pt.name}: sin refuerzo transversal declarado — cortante solo con Vc y "
-                            f"confinamiento ({level}) no verificado (C.21.12.4.4)")
+                            f"confinamiento ({level}) no verificado (Tabla C.15.11-1)")
         s_cap = reinf.pitch_conf_mm
         out += shear_checks(ss, mat, [d for d in demands if d.V2 > 0], lambda z, s=s_cap: s, umbral, prefix=prefix)
         if has_trans:
-            out += confinement_checks(geom, mat, reinf, pt.transverse_kind, level, pt.cover_mm, prefix=prefix).checks
-        trace.append(TraceStep(f"Pilote {pt.name}", "C.10.2, C.11, C.21.12.4",
+            out += confinement_checks(geom, mat, reinf, pt.transverse_kind, level, pt.cover_mm, prefix=prefix,
+                                      hinge=pt.head_plastic_hinge).checks
+        trace.append(TraceStep(f"Pilote {pt.name}", "C.10.2, C.11, C.15.11",
                                f"Ø{pt.D_m:.2f} m, {reinf.n_bars}{reinf.bar}; {len(idx)} pilotes de este tipo",
                                f"Pu,máx = {max(p.P for p in points):.1f} kN; Pu,mín = {min(p.P for p in points):.1f} kN"))
     return PileStructOutcome(tuple(out), tuple(warnings), tuple(trace))

@@ -4,7 +4,11 @@ Versión ejecutable de la tabla §3.2.1 de docs/engineering/methodology/06_cimen
 Una entrada explícita por nivel (regla 6 del contrato; prohibido el atajo "DES o no-DES").
 `None` = el requisito no aplica en ese nivel. Citas verificadas contra el texto oficial NSR-10
 (2026-12). C.15.13 rige en los tres niveles (C.15.13.3.1 da ln/20, ln/30 y ln/40); C.21.12.3 solo
-DES (C.21.12.1.1). "(pendiente: …)" marca lo que depende del Título A, no disponible.
+DES (C.21.12.1.1). G1 (fuerza de amarre) remite a A.3.6.4.2 (Título A, verificado 2026-12-14):
+≥ 0.25·Aa × la carga vertical total del elemento de cimentación más cargado de los que interconecta,
+en tracción y en compresión, además de las fuerzas de la superestructura; el numeral no distingue
+zona de amenaza ni nivel de disipación (A.3.6.12 y A.3.6.13 sí lo hacen), de modo que rige
+también en DMI y en amenaza sísmica baja.
 
 G1 fuerza de amarre             G2 dimensión mayor ≥ ln/k        G3 dimensión menor (DES)
 G4 estribos cerrados            G5 continuidad y anclaje          G6 cuantía mínima por cara
@@ -43,7 +47,7 @@ class GradeBeamRules:
 
 DES = GradeBeamRules(
     level=Dissipation.DES,
-    tie_clause="C.15.13.1(a) → A.3.6.4.2 (pendiente: valor 0.25·Aa·Pu en el Título A, no disponible)",
+    tie_clause="C.15.13.1(a) → A.3.6.4.2: T ≥ 0.25·Aa·P del elemento más cargado (tracción y compresión)",
     k_dim=20.0, dim_clause="C.15.13.3.1: dimensión mayor ≥ ln/20 (DES)",
     min_dim_clause="C.21.12.3.2: dimensión menor ≥ ln/20, sin exceder 450 mm",
     stirrup_half_bmin_300="C.15.13.4, C.21.12.3.2",
@@ -58,7 +62,7 @@ DES = GradeBeamRules(
 
 DMO = GradeBeamRules(
     level=Dissipation.DMO,
-    tie_clause="C.15.13.1(a) → A.3.6.4.2 (pendiente: valor 0.25·Aa·Pu en el Título A, no disponible)",
+    tie_clause="C.15.13.1(a) → A.3.6.4.2: T ≥ 0.25·Aa·P del elemento más cargado (tracción y compresión)",
     k_dim=30.0, dim_clause="C.15.13.3.1: dimensión mayor ≥ ln/30 (DMO)",
     min_dim_clause=None,
     stirrup_half_bmin_300="C.15.13.4",
@@ -73,8 +77,8 @@ DMO = GradeBeamRules(
 
 DMI = GradeBeamRules(
     level=Dissipation.DMI,
-    tie_clause=("C.15.13.1(a) → A.3.6.4.2 (pendiente: valor 0.25·Aa·Pu y si se exige en amenaza baja, "
-                "Título A no disponible)"),
+    tie_clause=("C.15.13.1(a) → A.3.6.4.2: T ≥ 0.25·Aa·P del elemento más cargado (tracción y compresión); "
+                "rige también en DMI y en amenaza sísmica baja (A.3.6.4.2 no distingue zona)"),
     k_dim=40.0, dim_clause="C.15.13.3.1: dimensión mayor ≥ ln/40 (DMI)",
     min_dim_clause=None,
     stirrup_half_bmin_300="C.15.13.4",  # C.15.13 no distingue nivel: también en DMI

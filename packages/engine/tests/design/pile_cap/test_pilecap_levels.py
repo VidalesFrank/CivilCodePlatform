@@ -39,22 +39,34 @@ def test_k2_refuerzo_superior_con_levantamiento():
     assert lv.top_steel_min(DES, False, 2600, 800, 0.0, 420, "x") == []
 
 
-@pytest.mark.parametrize(("level", "tag"), [(DES, "C.21.12.4.2"), (DMO, "[EMPRESA]"), (DMI, "tracción calculada")])
-def test_k3_anclaje_del_pilote_a_traccion(level, tag):
-    # ldh(#6) = 0.24·420/√21·19.1 = 420.1 mm; disponible h − rec. sup = 800 − 50 = 750 ⇒ 1.785
+@pytest.mark.parametrize(("level", "tag"), [(DES, "C.21.12.4.2"), (DMO, "C.15.11.3(c)"), (DMI, "C.15.11.3(c)")])
+def test_k3_anclaje_del_pilote_con_traccion(level, tag):
+    """ldh(#6) = 0.24·420/√21·19.1 = 420.1 mm; disponible h − rec. sup = 800 − 50 = 750 ⇒ 1.785.
+    C.15.11.2 en los tres niveles; con tracción DES agrega C.21.12.4.2 y DMO/DMI C.15.11.3(c)
+    (antes DMO se rotulaba [EMPRESA])."""
     c = lv.pile_anchorage(level, bar("#6"), M21, 750.0, tension=True, hooked=True, type_name="P")
     assert c.demand == pytest.approx(420.1, rel=1e-3)
     assert c.value == pytest.approx(750 / 420.1, rel=1e-3)
-    assert tag in c.clause
+    assert "C.15.11.2" in c.clause and tag in c.clause
 
 
-def test_k3_compresion_usa_ldc():
-    # ldc(#6) = 21.996·19.1 = 420.1 mm (C.12.3.2)
-    c = lv.pile_anchorage(DES, bar("#6"), M21, 750.0, tension=False, hooked=True, type_name="P")
-    assert c.clause == "C.12.3.2"
+@pytest.mark.parametrize("level", [DES, DMO, DMI])
+def test_k3_sin_traccion_tambien_exige_ld_a_traccion(level):
+    """C.15.11.2: ld a TRACCIÓN aunque no haya tracción calculada (antes ldc, C.12.3.2).
+    Recta #6, f'c 21 (C.12.2.2): ld = fy·ψt·ψe/(2.1·λ·√f'c)·db = 420/(2.1·4.583)·19.1 = 833.6 mm
+    (ldc = 21.996·19.1 = 420.1 mm) ⇒ con 750 mm disponibles no cumple."""
+    c = lv.pile_anchorage(level, bar("#6"), M21, 750.0, tension=False, hooked=False, type_name="P")
+    assert c.demand == pytest.approx(833.6, rel=1e-3)
+    assert not c.passes
+    assert c.clause == "C.15.11.2, C.12.2"
 
 
-def test_k4_vigas_de_amarre_por_nivel():
-    assert "C.21.12.3" in lv.tie_beam_note(DES)
-    assert "C.15.13" in lv.tie_beam_note(DMO) and "solo DES" in lv.tie_beam_note(DMO)
-    assert "C.15.13" in lv.tie_beam_note(DMI)
+@pytest.mark.parametrize("level", [DES, DMO, DMI])
+def test_k4_fuerza_de_vigas_de_amarre_a3642(level):
+    """C.15.13.1(a) → A.3.6.4.2 en los tres niveles: F = 0.25·Aa·Pu = 0.25·0.25·4200 = 262.5 kN."""
+    assert lv.tie_force_kN(0.25, 4200.0) == pytest.approx(262.5)
+    assert lv.tie_force_kN(None, 4200.0) is None
+    note = lv.tie_beam_note(level, 0.25, 4200.0)
+    assert "A.3.6.4.2" in note and "262.5 kN" in note and "C.15.13" in note
+    assert ("C.21.12.3" in note) is (level != DMI)  # DES la exige; DMO la descarta (rige solo DES)
+    assert ("solo DES" in note) is (level == DMO)

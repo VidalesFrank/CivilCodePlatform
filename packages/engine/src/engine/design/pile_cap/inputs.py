@@ -42,6 +42,8 @@ class PileType:
     sección estructural salvo concreto simple — se reporta). transverse_*: espiral/aros.
     fixity_depth_m: longitud equivalente de empotramiento (cabeza empotrada en el dado):
     Mu,cabeza = Vu,pilote·Lf/2. None ⇒ el momento por carga lateral no se verifica (advertencia).
+    head_plastic_hinge: rótula prevista en la cabeza (Nota de la Tabla C.15.11-1); None ⇒ valor
+    por defecto del nivel (engine.design.pier.levels).
     """
 
     name: str
@@ -60,6 +62,7 @@ class PileType:
     length_m: float = 20.0
     cover_mm: float = 75.0
     fixity_depth_m: float | None = None
+    head_plastic_hinge: bool | None = None
 
     def __post_init__(self) -> None:
         if self.D_m <= 0 or self.Qc_allow_kN <= 0 or self.Qt_allow_kN < 0:
@@ -137,6 +140,8 @@ class PileCapInput:
     mismo (puntal-tensor, cortante, flexión) usan solo las reacciones debidas a la columna: el
     peso propio se equilibra localmente.
     column_bar: barra longitudinal de la columna (anclaje en el dado, C.21.12.2.1).
+    Aa: coeficiente de aceleración pico efectiva (A.2.2), solo para reportar la fuerza mínima de
+    las vigas de amarre 0.25·Aa·Pu (C.15.13.1(a) → A.3.6.4.2); None ⇒ no se reporta.
     """
 
     geometry: CapGeometry
@@ -153,6 +158,7 @@ class PileCapInput:
     gamma_soil_kN_m3: float = 18.0
     include_weight: bool = True
     column_bar: str | None = None
+    Aa: float | None = None
 
     def __post_init__(self) -> None:
         if not self.piles:
@@ -167,6 +173,8 @@ class PileCapInput:
             raise ValueError("C.7.7.1(a): recubrimiento inferior contra el suelo ≥ 75 mm")
         if self.column_bar is not None:
             bar(self.column_bar)
+        if self.Aa is not None and not 0.0 < self.Aa <= 0.6:
+            raise ValueError(f"Aa = {self.Aa} fuera de rango (0, 0.6]: Aa es adimensional (A.2.2)")
 
     def ptype(self, name: str) -> PileType:
         return next(t for t in self.pile_types if t.name == name)

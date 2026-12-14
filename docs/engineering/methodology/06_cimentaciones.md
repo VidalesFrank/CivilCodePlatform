@@ -285,9 +285,9 @@ oficial 2026-12), C.15.8 (transferencia columna-zapata), C.12 (desarrollo y empa
 | N4 | Confinamiento de las barras de la columna dentro de la zapata (`FootingReinforcement.col_ties`) | Si el borde de la columna está a menos de h/2 del borde de la zapata: estribos con Ash ≥ max(0.3(Ag/Ach − 1), 0.09)·s·bc·f'c/fyt (C.21.6.4.4), s ≤ min(b/4, 6db, so) (C.21.6.4.3), extendidos min(h, ld) dentro de la zapata (C.21.12.2.3); design() propone #3 (#4 para barras #11+, C.7.10.5.1) | No exigido (C.21.12.2.3 rige solo DES, C.21.12.1.1) | No exigido | `FTG-CONF-AREA-X/Y`, `FTG-CONF-S`, `FTG-CONF-EXT` (solo DES cuando aplica) |
 | N5 | Refuerzo superior por levantamiento (Pu < 0) | Flexión negativa calculada **y** As ≥ mínimo de C.10.5 (C.21.12.2.4) | Solo la flexión negativa calculada (C.15.4.1) | Solo la flexión negativa calculada (C.15.4.1) | `FTG-UPLIFT`, `FTG-FLEX-TOP-X/Y`, `FTG-ASMIN-TOP-X/Y` (DES) |
 | N6 | Refuerzo mínimo de la parrilla inferior y s_max | **No varía**: C.10.5.4 → C.7.12.2.1 (0.0018·b·h), s ≤ min(3h, 450) | No varía | No varía | `FTG-ASMIN-*`, `FTG-SMAX-*` |
-| N7 | Combinaciones sísmicas / Ω₀ | **No varía**: B.2.4 con E = Fs/R; Ω₀ no se aplica a zapatas aisladas *(pendiente: Título A no disponible para citar el numeral)* | No varía | No varía | entrada `factored_combos` |
+| N7 | Combinaciones sísmicas / Ω₀ | **No varía**: B.2.4 con E = Fs/R; para los elementos de cimentación A.3.7.2(a) remite a A.3.7.1 (fuerzas reducidas E con el R de la estructura) y Ω₀ solo se usa cuando el material lo exige (A.3.3.9, ec. A.3.3-2); el Título C no lo exige para zapatas ⇒ sin Ω₀. Las acciones por capacidad de A.3.7.2(a)(1)-(3) son evaluación particular opcional | No varía | No varía | entrada `factored_combos` |
 | N8 | φ de cortante (punzonamiento / una dirección) | **No varía**: 0.75 (C.9.3.2.3); C.9.3.4(a) (φ = 0.60) es para muros, columnas y diafragmas, no zapatas | No varía | No varía | `FTG-PUNCH`, `FTG-V1-*` |
-| N9 | Vigas de amarre (otro módulo; aquí solo se reporta) | Requeridas en dos direcciones (C.21.12.3, C.15.13); fuerza axial por C.15.13.1(a) → A.3.6.4.2: T = 0.25·Aa·Pu *(pendiente: Título A no disponible)* | Requeridas (C.15.13; fuerza por A.3.6.4.2 *(pendiente: Título A)*) | C.15.13 (C.15.13.3.1 contempla DMI con ln/40); si A.3.6.4.2 las exige en amenaza baja *(pendiente: Título A)* | `LevelDetail.tie_beam*` |
+| N9 | Vigas de amarre (otro módulo; aquí solo se reporta) | Requeridas en dos direcciones (C.21.12.3, C.15.13); fuerza axial por C.15.13.1(a) → A.3.6.4.2: T ≥ 0.25·Aa·P del elemento más cargado (aquí con el Pu mayorado de esta zapata) | Requeridas (A.3.6.4.2, C.15.13; misma T) | Requeridas también en DMI y en amenaza sísmica baja: A.3.6.4.2 no distingue zona (a diferencia de A.3.6.12 y A.3.6.13); C.15.13.3.1 ln/40; misma T | `LevelDetail.tie_beam*` |
 | N10 | Presión admisible y contacto mínimo bajo sismo | **No varía**: q_adm sísmica del estudio (H.4); contacto ≥ 0.75 en servicio sísmico [EMPRESA] — es geotecnia, no depende de la disipación | No varía | No varía | `FTG-BRG`, `FTG-CONTACT` |
 | N11 | Peralte mínimo | **No varía** en la norma (C.15.7: d ≥ 150 mm); en la práctica DES/DMO exigen más h por N1 (ldh de la barra de la columna) | No varía | No varía | `FTG-DMIN` |
 
@@ -300,8 +300,10 @@ oficial 2026-12), C.15.8 (transferencia columna-zapata), C.12 (desarrollo y empa
 Pu = 0.25 · Aa · P_columna        Form_08_VigasFundacion.vb:550 ; cVigasFundacion.vb:38
 ```
 [NSR-10] C.15.13.1(a) remite a A.3.6.4.2 para la fuerza axial sísmica de las vigas de amarre (tracción o
-compresión ≥ 0.25·Aa·Pu de la columna más cargada que conecta) *(pendiente: valor y si Pu es mayorada,
-Título A no disponible)*. ARCO no exige que P sea mayorada
+compresión ≥ 0.25·Aa veces la «carga vertical total» del elemento más cargado de los que interconecta,
+además de las fuerzas de la superestructura; verificado 2026-12-14). El numeral no dice si esa carga es
+mayorada: CivilCode usa la **mayorada** (cota superior; la fuerza es de nivel de resistencia, A.3.6.2)
+como interpretación conservadora, y `TieForce.factor` no puede bajar de 0.25. ARCO no exige que P sea mayorada
 (campo "P_max (kN)").
 
 **Paso 2 — Capacidad axial (diagrama de interacción, M = 0).**
@@ -336,7 +338,7 @@ compresión), C.11, C.12. "No varía" = idéntico en los tres niveles, implement
 
 | # | Requisito | DES | DMO | DMI | Id(s) |
 |---|---|---|---|---|---|
-| G1 | Fuerza de amarre (tracción y compresión) | T = 0.25·Aa·Pu,máx de las columnas conectadas (C.15.13.1(a) → A.3.6.4.2 *(pendiente: Título A no disponible)*); Pu **mayorada**; Aa adimensional (A.2.2) | Igual (C.15.13.1(a) → A.3.6.4.2 *(pendiente)*) | Igual (C.15.13.1(a); si A.3.6.4.2 la exige en amenaza baja *(pendiente: Título A)*) | `GB-AX-T`, `GB-AX-C` |
+| G1 | Fuerza de amarre (tracción y compresión) | T = 0.25·Aa·Pu,máx de las columnas conectadas (C.15.13.1(a) → A.3.6.4.2; factor ≥ 0.25); Pu **mayorada** (interpretación conservadora: el numeral dice «carga vertical total»); Aa adimensional (A.2.2) | Igual (C.15.13.1(a) → A.3.6.4.2) | Igual: A.3.6.4.2 rige en toda zona de amenaza, también la baja | `GB-AX-T`, `GB-AX-C` |
 | G2 | Dimensión mayor de la sección | ≥ ln/20 (C.15.13.3.1) | ≥ ln/30 (C.15.13.3.1) | ≥ ln/40 (C.15.13.3.1) | `GB-DIM` |
 | G3 | Dimensión menor | ≥ min(ln/20, 450 mm) (C.21.12.3.2) — ARCO usaba max(B,H) | No exigida | No exigida | `GB-DIM-MIN` (solo DES) |
 | G4 | Estribos cerrados en toda la longitud | s ≤ min(bmin/2, 300) (C.15.13.4, C.21.12.3.2) + C.7.10.5.2 + C.11.4.5; gancho sísmico 135° | s ≤ min(bmin/2, 300) (C.15.13.4) + C.7.10.5.2 + C.11.4.5; gancho 135° (sísmico solo si recibe flexión de columnas, C.15.13.4 → C.21.3.4) | s ≤ min(bmin/2, 300) (C.15.13.4, no distingue nivel) + C.7.10.5.2 + C.11.4.5; gancho estándar 135°. *Corregido 2026-12: antes DMI sin el límite bmin/2–300.* | `GB-STIR`, `GB-AVMIN` |
@@ -506,7 +508,7 @@ entrada** (otro módulo).
 |---|---|---|---|---|---|
 | R1 | Caso sísmico | Obligatorio: `Seismic(kh, kv)` es dato (H.6.8 → H.5.2.5: kh ≤ amax, mínimos kh/amax de la Tabla H.5.2-1); sin él ⇒ error | Obligatorio (H.6.8) | Obligatorio: H.6.8 exige los empujes sísmicos según la zona de amenaza (A.2.3) sin exceptuar la baja; kh = 0 solo explícito (advertencia) | `RW-*-E` |
 | R2 | Estabilidad | **No varía**: FS volcamiento 3.0 / 2.0, deslizamiento 1.6 / 1.05, \|e\| ≤ B/6 / B/4 (Tabla H.6.9-1), q ≤ q_adm (H.4) — comparación **exacta**, sin umbral C/D | No varía | No varía | `RW-OVT/SLD/ECC/BRG-S/E` |
-| R3 | Combinaciones de diseño | **No varía**: B.2.4-2 (1.2D + 1.6L + 1.6H, con y sin L sobre el talón), B.2.4-5 + 1.6H *(pendiente: B.2.4-5 de NSR-10 es 1.2D + 1.0E + 1.0L, sin H; sumar 1.6H es una extensión — decisión del ingeniero)*, B.2.4-7 (0.9D + 1.0E + 1.6H); E = ΔPae + inercias kh·W (+ kv) | No varía | No varía | `RW-ULT-BASE` y todos los `-M/-V` |
+| R3 | Combinaciones de diseño | **No varía**: B.2.4-2 (1.2D + 1.6L + 1.6H, con y sin L sobre el talón), B.2.4-5 **literal** (1.2D + 1.0E + 1.0L, sin H, con y sin L sobre el talón), B.2.4-7 (0.9D + 1.0E + 1.6H; B.2.4.2.5 solo anula H si neutraliza E, y el empuje activo suma) — el caso sísmico con empuje estático lo cubre B.2.4-7. **[EMPRESA]** `company["rw_b245_gamma_H"]` (0 por defecto = NSR-10) suma γH·H a B.2.4-5 (p. ej. 1.6, práctica tipo ASCE 7; era el comportamiento fijo antes del 2026-12-14); E = ΔPae + inercias kh·W (+ kv) | No varía | No varía | `RW-ULT-BASE` y todos los `-M/-V` |
 | R4 | φ de cortante | **No varía**: 0.75 (C.9.3.2.3); C.9.3.4(a) es para muros del sistema sísmico | No varía | No varía | `RW-STEM/HEEL/TOE/KEY-V` |
 | R5 | Refuerzo mínimo | **No varía**: vástago C.14.3 (0.0012/0.0015 vertical total, cara libre ≥ ½; 0.0020/0.0025 horizontal); base C.10.5.4 → C.7.12.2.1 en la cara de tracción y temperatura longitudinal por cara | No varía | No varía | `RW-STEM-VMIN/VFRONT/HMIN`, `RW-BASE-ASMIN`, `RW-TEMP` |
 | R6 | Anclaje del vástago en la base | **No varía**: gancho estándar 90° (C.12.5) sobre la parrilla inferior; ldh ≤ h_base − 75 − db | No varía | No varía | `RW-LDH` |

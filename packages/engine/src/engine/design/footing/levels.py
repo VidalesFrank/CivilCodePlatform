@@ -247,7 +247,8 @@ def level_detail(level: Dissipation | str, g: FootingGeometry, col: Column, r: F
     bx, by = col.dims
     edge = min(g.col_x_m - bx / 2 + g.B_m / 2, g.B_m / 2 - g.col_x_m - bx / 2,
                g.col_y_m - by / 2 + g.L_m / 2, g.L_m / 2 - g.col_y_m - by / 2)
-    # C.15.13.1(a) → A.3.6.4.2 (pendiente: coeficiente 0.25·Aa·Pu en el Título A, no disponible)
+    # C.15.13.1(a) → A.3.6.4.2: T ≥ 0.25·Aa·P del elemento más cargado de los que se interconectan
+    # (aquí con el Pu mayorado de ESTA zapata; la viga de amarre usa el mayor de los conectados).
     tie_force = 0.25 * Aa * Pu_max if Aa is not None else None
     if lv == Dissipation.DES:
         anchorage = "Barras de la columna a tracción, gancho 90° al fondo hacia el centro (C.21.12.2.1-2)"
@@ -258,14 +259,14 @@ def level_detail(level: Dissipation | str, g: FootingGeometry, col: Column, r: F
         if conf:
             warnings.append(f"DES: borde de la columna a {edge * 1e3:.0f} mm < h/2 del borde de la zapata: "
                             f"estribos de C.21.6.4.2-4 dentro de la zapata en {conf_depth:.0f} mm (C.21.12.2.3).")
-        tie = "Requeridas en dos direcciones (C.21.12.3, C.15.13; fuerza por A.3.6.4.2, pendiente: Título A)"
+        tie = "Requeridas en dos direcciones (C.21.12.3, C.15.13; fuerza por A.3.6.4.2: T ≥ 0.25·Aa·Pu)"
     elif lv == Dissipation.DMO:
         anchorage = ("Barras de la columna a tracción, gancho 90° hacia el centro ([EMPRESA] criterio "
                      "conservador de C.21.12.2.1-2, que rige solo DES)")
         splice = ("Sin traslapo en la base: solo en la mitad central de la columna, a tracción clase B "
                   "(C.21.3.5.3, C.12.15)")
         conf, conf_depth = False, None
-        tie = "Requeridas (C.15.13; fuerza por A.3.6.4.2, pendiente: Título A)"
+        tie = "Requeridas (A.3.6.4.2, C.15.13; T ≥ 0.25·Aa·Pu)"
     else:
         anchorage = "Dovelas a compresión, desarrollo recto ldc (C.15.8.2, C.12.3)"
         if bars_compression and sb:
@@ -275,8 +276,8 @@ def level_detail(level: Dissipation | str, g: FootingGeometry, col: Column, r: F
             splice = "Traslapo a tracción clase B (C.12.17.2): hay combinaciones con tracción o sin barra"
             lap = tension_lap
         conf, conf_depth = False, None
-        tie = ("C.15.13 (C.15.13.3.1 contempla DMI; exigencia en zona de amenaza baja según A.3.6.4.2, "
-               "pendiente: Título A)")
+        tie = ("Requeridas también en DMI y en zona de amenaza baja (A.3.6.4.2 no distingue zona; "
+               "C.15.13, C.15.13.3.1 ln/40; T ≥ 0.25·Aa·Pu)")
         tension_lap = lap
     if T_uplift > 0 and lv != Dissipation.DES:
         warnings.append(f"{lv}: levantamiento de {T_uplift:.0f} kN: parrilla superior por flexión calculada "

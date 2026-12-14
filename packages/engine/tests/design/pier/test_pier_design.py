@@ -37,14 +37,17 @@ def test_design_cumple_en_los_tres_niveles(lv, kind):
     r = MODULE.design(_inp(kind), DS, DesignOptions(dissipation=Dissipation(lv)))
     assert r.status in ("ok", "warn"), [c.id for c in r.checks if not c.passes]
     reinf = r.reinforcement
-    assert reinf.n_bars >= 6
+    assert reinf.n_bars >= (6 if kind == TransverseKind.SPIRAL else 4)  # C.10.9.2 / Tabla C.15.11-1
     ids = {c.id for c in r.checks}
-    assert {"pier.pm.horizontal", "pier.pm.radial", "pier.shear", "pier.geotech.static", "pier.long.length"} <= ids
-    if lv == "DMI":
-        assert reinf.conf_length_m is None
-        assert "pier.conf.zone_length" not in ids
-    else:
-        assert reinf.conf_length_m == pytest.approx(5.0)  # max(5D, 1.8 m)
+    assert {"pier.pm.horizontal", "pier.pm.radial", "pier.shear", "pier.geotech.static", "pier.long.length",
+            "pier.conf.zone_length", "pier.conf.pitch_zone", "pier.fc_min"} <= ids
+    # zona superior: DES max(5D = 5.0, 1.8) (C.21.12.4.4); DMO 1.20 m y DMI 0.60 m (Tabla C.15.11-1)
+    assert reinf.conf_length_m == pytest.approx({"DES": 5.0, "DMO": 1.2, "DMI": 0.6}[lv])
+    # s en la zona ≤ 75 mm (DES, DMO) / 100 mm (DMI); resto ≤ 16db
+    assert reinf.pitch_conf_mm <= (100.0 if lv == "DMI" else 75.0)
+    assert reinf.pitch_mm <= 16 * reinf.main.db_mm
+    # longitud armada sin tracción ni z(M=0): Tabla, L = 15 ⇒ max(7.5, 6) = 7.5 (DES, DMO); max(5, 4) = 5 (DMI)
+    assert reinf.long_length_m == pytest.approx(5.0 if lv == "DMI" else 7.5)
     # check() con lo propuesto reproduce el resultado
     again = MODULE.check(_inp(kind), reinf, DS, DesignOptions(dissipation=Dissipation(lv)))
     assert again.status == r.status
@@ -88,3 +91,27 @@ def test_traccion_mayorada_exige_longitud_total():
     no_t = MODULE.design(PierInput(PierGeometry(1.0, 15.0, **g), M21, ("S1", "S2"), ("U1", "U2"),
                                    geotech=GeotechParams(600, 40)), DS, DesignOptions())
     assert no_t.reinforcement.long_length_m < 15.0
+
+
+@pytest.mark.parametrize(("lv", "hinge", "zone"), [
+    # DES sin rótula: la zona C.21.12.4.4 se mantiene (5.0 m) pero sin so/ρs del C.21.6.4
+    ("DES", False, 5.0),
+    # DMO con rótula (Nota de la Tabla C.15.11-1): zona max(5D, 1.8) = 5.0 m, so y ρs de C.21.3.5
+    ("DMO", True, 5.0),
+])
+def test_design_con_rotula_declarada(lv, hinge, zone):
+    inp = PierInput(PierGeometry(1.0, 15.0), M21, ("S1", "S2"), ("U1", "U2"), geotech=GeotechParams(600, 40),
+                    transverse_kind=TransverseKind.HOOPS, head_plastic_hinge=hinge)
+    r = MODULE.design(inp, DS, DesignOptions(dissipation=Dissipation(lv)))
+    assert r.status in ("ok", "warn"), [c.id for c in r.checks if not c.passes]
+    assert r.reinforcement.conf_length_m == pytest.approx(zone)
+    ids = {c.id for c in r.checks}
+    assert ("pier.conf.rho_s_zone" in ids) is hinge
+
+
+def test_esfuerzos_axiales_citan_c15113():
+    """C.15.11.3: S1 = 1500 kN ≤ 0.25·21·785 398/1000 = 4123.3 kN (C.15-2) ⇒ C/D = 2.749."""
+    r = MODULE.check(_inp(), PierReinforcement(16, "#6", "#4", 75, 150), DS, DesignOptions())
+    c = {c.id: c for c in r.checks}["pier.axial.service_gravity"]
+    assert "C.15.11.3" in c.clause
+    assert c.value == pytest.approx(0.25 * 21 * 785398.2 / 1000 / 1500, rel=1e-4)

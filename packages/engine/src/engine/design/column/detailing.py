@@ -5,7 +5,7 @@
 - Número mínimo de barras: 4 con estribos rectangulares o circulares, 6 con espiral (C.10.9.2).
 - Separación libre ≥ max(1.5·db, 40 mm, 4/3·agregado) (C.7.6.3, C.3.3.2).
 - Dimensiones: DES b_min ≥ 300 mm y b_min/b_max ≥ 0.4 (C.21.6.1.1-2); DMO b_min ≥ 250 mm
-  (C.21.3.5.1). Las excepciones para secciones T, C o I (DES 250 mm y 0.09 m²; DMO 200 mm y
+  (C.21.3.5.1) o ≥ 200 mm si Pu ≤ Ag·f'c/10 (C.21.3.2 → C.21.3.4.1). Las excepciones para secciones T, C o I (DES 250 mm y 0.09 m²; DMO 200 mm y
   0.0625 m²) no se modelan (solo secciones rectangulares y circulares).
 - ALR = Pu/(f'c·Ag) — **criterio de empresa** (no es C/D ni artículo NSR-10), límite
   `company["alr_limit"]` (0.30 por defecto, methodology §9.2).
@@ -13,7 +13,8 @@
   empalme de TRACCIÓN clase B = 1.3·ld (C.12.15.1; ld = menor de C.12.2.2 y C.12.2.3 con Ktr de
   los estribos del traslapo, sin reducción por exceso de refuerzo). En DES con el refuerzo
   transversal de lo (s ≤ so, C.21.6.3.2) en toda su longitud; en DMO con el de fuera de lo.
-  DMI: centrado, sin restricción de zona.
+  DMO con Pu ≤ Ag·f'c/10 (C.21.3.2 → C.21.3.4.5: solo se prohíbe en el nudo) y DMI: centrado,
+  sin restricción de zona dentro de ln.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from ..types import Check, Demand, Dissipation, TraceStep
 from .confinement import faces
 from ..common.interaction import Section
 from .inputs import ColumnGeometry, ColumnInput, LongitudinalBars, Shape, SpliceDetail, TransverseBars, TransverseType
-from .levels import rules
+from .levels import Level, rules
 
 RHO_MIN = 0.01
 RHO_MAX = 0.04
@@ -57,7 +58,7 @@ def bar_pitch_max(geom: ColumnGeometry, lb: LongitudinalBars, cover_c_mm: float)
 
 
 def detailing_checks(geom: ColumnGeometry, mat: Materials, lb: LongitudinalBars, ttype: TransverseType,
-                     dissipation: Dissipation, cover_c_mm: float, aggregate_max_mm: float,
+                     dissipation: Level, cover_c_mm: float, aggregate_max_mm: float,
                      company: dict[str, object]) -> list[Check]:
     out: list[Check] = []
     Ag = geom.Ag_mm2
@@ -107,7 +108,7 @@ def alr_check(geom: ColumnGeometry, mat: Materials, demands: Sequence[Demand], c
 
 
 def splice_design(geom: ColumnGeometry, mat: Materials, lb: LongitudinalBars, tb: TransverseBars,
-                  dissipation: Dissipation, clear_cover_mm: float, cover_c_mm: float,
+                  dissipation: Level, clear_cover_mm: float, cover_c_mm: float,
                   lo_mm: float, umbral_fit: float = 1.0) -> tuple[SpliceDetail, list[Check], TraceStep]:
     """ld = menor entre C.12.2.2 (simplificado) y C.12.2.3 (general con cb y Ktr de los
     estribos del traslapo); ambos métodos están permitidos por la norma."""
@@ -151,7 +152,7 @@ def splice_design(geom: ColumnGeometry, mat: Materials, lb: LongitudinalBars, tb
     return det, [chk], step
 
 
-def scwb_checks(inp: ColumnInput, sec: Section, demands: Sequence[Demand], dissipation: Dissipation) -> list[Check]:
+def scwb_checks(inp: ColumnInput, sec: Section, demands: Sequence[Demand], dissipation: Level) -> list[Check]:
     """Columna fuerte – viga débil (DES C.21.6.2.2, DMO C.21.3.6.2; ec. C.21-4):
     ΣMnc ≥ factor·ΣMnb, con Mnc el MENOR Mn de la columna en el rango de Pu sísmico."""
     R = rules(dissipation)
