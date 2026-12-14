@@ -52,13 +52,7 @@ export function TabsList({
   children: React.ReactNode
 }) {
   return (
-    <div
-      role="tablist"
-      className={cn(
-        'flex gap-1 border-cc-gray-200 border-b dark:border-cc-navy-700',
-        className,
-      )}
-    >
+    <div role="tablist" className={cn('flex gap-1 border-line border-b', className)}>
       {children}
     </div>
   )
@@ -81,8 +75,8 @@ export function TabsTrigger({
       onClick={() => ctx.setValue(value)}
       className={
         active
-          ? 'border-cc-blue-600 border-b-2 px-4 py-2 font-medium text-cc-blue-600 text-sm'
-          : 'border-transparent border-b-2 px-4 py-2 font-medium text-cc-gray-500 text-sm hover:text-cc-gray-700 dark:hover:text-cc-gray-300'
+          ? '-mb-px border-accent border-b-2 px-4 py-2 font-semibold text-accent text-sm'
+          : '-mb-px border-transparent border-b-2 px-4 py-2 font-medium text-fg-muted text-sm hover:text-fg'
       }
     >
       {children}

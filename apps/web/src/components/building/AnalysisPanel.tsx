@@ -1,8 +1,20 @@
 'use client'
 
 import { type AnalysisRun, ApiError, analyses as analysesApi } from '@/lib/api'
-import { Badge, Button, Card, CardContent } from '@civilcode/ui'
+import { Alert, Badge, Button, Card, CardContent, EmptyState } from '@civilcode/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendiente',
+  queued: 'En cola',
+  running: 'En curso',
+  completed: 'Completado',
+  completed_with_warnings: 'Con advertencias',
+  failed: 'Falló',
+}
+function statusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? status
+}
 
 type MassByLevel = {
   level_id: string
@@ -99,10 +111,8 @@ export function AnalysisPanel({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-            Análisis preliminar (quick check)
-          </p>
-          <p className="text-cc-gray-500 text-xs">
+          <p className="font-medium text-fg text-sm">Análisis preliminar (chequeo rápido)</p>
+          <p className="text-fg-muted text-xs">
             Métricas geométricas, de masa y chequeos de consistencia del modelo. Sin OpenSees.
           </p>
         </div>
@@ -111,16 +121,16 @@ export function AnalysisPanel({
         </Button>
       </div>
 
-      {error && (
-        <p className="rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">{error}</p>
-      )}
+      {error && <Alert variant="danger">{error}</Alert>}
 
       {loading ? (
-        <p className="text-cc-gray-500 text-sm">Cargando análisis previos…</p>
+        <p className="text-fg-muted text-sm">Cargando análisis previos…</p>
       ) : runs.length === 0 ? (
-        <p className="text-cc-gray-500 text-sm">
-          Sin análisis previos. Dispara el primero con el botón de arriba.
-        </p>
+        <EmptyState
+          size="sm"
+          title="Sin análisis previos"
+          description="Lanza el primero con el botón «Nuevo análisis»."
+        />
       ) : (
         <ul className="space-y-2">
           {runs.map((r) => (
@@ -158,10 +168,10 @@ function AnalysisRunItem({ run }: { run: AnalysisRun }) {
       <CardContent className="pt-4">
         <div className="flex items-center justify-between">
           <div>
-            <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-              {run.kind} · <Badge variant={statusVariant}>{run.status}</Badge>
+            <p className="font-medium text-fg text-sm">
+              {run.kind} · <Badge variant={statusVariant}>{statusLabel(run.status)}</Badge>
             </p>
-            <p className="text-cc-gray-500 text-xs">
+            <p className="text-fg-muted text-xs">
               {dt(run.created_at)}
               {durationMs !== null && ` · ${(durationMs / 1000).toFixed(2)}s`}
             </p>
@@ -174,7 +184,7 @@ function AnalysisRunItem({ run }: { run: AnalysisRun }) {
         </div>
 
         {run.status === 'failed' && run.log && (
-          <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-cc-danger-100 px-2 py-1 text-cc-danger-600 text-xs">
+          <pre className="mt-2 max-h-40 overflow-auto rounded-md border border-cc-danger-500/30 bg-cc-danger-500/8 px-2 py-1 text-cc-danger-700 text-xs dark:text-cc-danger-500">
             {run.log}
           </pre>
         )}
@@ -187,7 +197,7 @@ function AnalysisRunItem({ run }: { run: AnalysisRun }) {
 
 function SummaryView({ summary }: { summary: QuickCheckSummary }) {
   return (
-    <div className="mt-4 space-y-4 border-cc-gray-200 border-t pt-4 dark:border-cc-navy-700">
+    <div className="mt-4 space-y-4 border-line border-t pt-4">
       <div className="grid gap-3 md:grid-cols-4">
         <Metric label="Niveles" value={summary.n_levels ?? 0} />
         <Metric label="Nodos" value={summary.n_nodes ?? 0} />
@@ -204,15 +214,10 @@ function SummaryView({ summary }: { summary: QuickCheckSummary }) {
 
       {summary.element_counts && Object.keys(summary.element_counts).length > 0 && (
         <div>
-          <p className="mb-2 font-medium text-cc-gray-900 text-xs dark:text-white">
-            Elementos por tipo
-          </p>
+          <p className="mb-2 font-medium text-fg text-xs">Elementos por tipo</p>
           <div className="flex flex-wrap gap-2 text-xs">
             {Object.entries(summary.element_counts).map(([k, n]) => (
-              <span
-                key={k}
-                className="rounded border border-cc-gray-200 bg-cc-gray-50 px-2 py-1 dark:border-cc-navy-700 dark:bg-cc-navy-800"
-              >
+              <span key={k} className="rounded border border-line bg-surface-2 px-2 py-1">
                 {k}: <strong>{n}</strong>
                 {summary.length_by_kind_m?.[k] !== undefined &&
                   ` · ${summary.length_by_kind_m[k].toFixed(1)}m`}
@@ -224,11 +229,9 @@ function SummaryView({ summary }: { summary: QuickCheckSummary }) {
 
       {summary.mass_by_level && summary.mass_by_level.length > 0 && (
         <div>
-          <p className="mb-2 font-medium text-cc-gray-900 text-xs dark:text-white">
-            Masa por nivel
-          </p>
+          <p className="mb-2 font-medium text-fg text-xs">Masa por nivel</p>
           <table className="w-full text-xs">
-            <thead className="text-cc-gray-500">
+            <thead className="text-fg-muted">
               <tr>
                 <th className="py-1 text-left font-normal">Nivel</th>
                 <th className="py-1 text-right font-normal">Elev. (m)</th>
@@ -238,10 +241,7 @@ function SummaryView({ summary }: { summary: QuickCheckSummary }) {
             </thead>
             <tbody>
               {summary.mass_by_level.map((lev) => (
-                <tr
-                  key={lev.level_id}
-                  className="border-cc-gray-100 border-t dark:border-cc-navy-800"
-                >
+                <tr key={lev.level_id} className="border-line border-t">
                   <td className="py-1">{lev.level_name}</td>
                   <td className="py-1 text-right">{lev.elevation_m.toFixed(2)}</td>
                   <td className="py-1 text-right">{lev.volume_m3.toFixed(2)}</td>
@@ -258,7 +258,7 @@ function SummaryView({ summary }: { summary: QuickCheckSummary }) {
           <p className="mb-2 font-medium text-cc-warn-600 text-xs dark:text-cc-warn-500">
             Advertencias
           </p>
-          <ul className="list-disc space-y-1 pl-5 text-xs text-cc-gray-700 dark:text-cc-gray-300">
+          <ul className="list-disc space-y-1 pl-5 text-xs text-fg-secondary">
             {summary.warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
@@ -271,9 +271,9 @@ function SummaryView({ summary }: { summary: QuickCheckSummary }) {
 
 function Metric({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-md border border-cc-gray-200 bg-white px-3 py-2 dark:border-cc-navy-700 dark:bg-cc-navy-900">
-      <p className="text-cc-gray-500 text-[10px] uppercase tracking-wide">{label}</p>
-      <p className="font-semibold text-cc-gray-900 text-sm dark:text-white">{value}</p>
+    <div className="rounded-md border border-line bg-surface px-3 py-2">
+      <p className="text-fg-muted text-[10px] uppercase tracking-wide">{label}</p>
+      <p className="font-semibold text-fg text-sm">{value}</p>
     </div>
   )
 }

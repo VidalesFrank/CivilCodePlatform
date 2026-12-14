@@ -1,5 +1,6 @@
 'use client'
 
+import { ArrowRightIcon, PlusIcon, UsersIcon } from '@/components/shell/nav-icons'
 import {
   type OverviewStats,
   type Project,
@@ -9,16 +10,17 @@ import {
   projects as projectsApi,
   stats as statsApi,
 } from '@/lib/api'
+import { MODULE_ACCENT } from '@/lib/module-accents'
 import {
   BeamIcon,
   ColumnIcon,
   CubeIcon,
-  DxfIcon,
+  FootingIcon,
   MomentIcon,
   SheetIcon,
   WallIcon,
 } from '@civilcode/icons'
-import { Badge, Card, CardContent, Skeleton } from '@civilcode/ui'
+import { Badge, Card, CardContent, EmptyState, Skeleton, buttonVariants } from '@civilcode/ui'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -73,8 +75,8 @@ export default function DashboardPage() {
               'Cargando tu espacio…'
             ) : (
               <>
-                Hola <span className="text-white">{firstName}</span>. Importa tu modelo ETABS,
-                corre análisis preliminar, y diseña vigas, columnas, muros y zapatas con NSR-10 en
+                Hola <span className="text-white">{firstName}</span>. Importa tu modelo ETABS, corre
+                análisis preliminar, y diseña vigas, columnas, muros y zapatas con NSR-10 en
                 minutos.
               </>
             )}
@@ -84,8 +86,8 @@ export default function DashboardPage() {
             className="mt-7 flex flex-wrap items-center gap-3 cc-fade-up"
             style={{ animationDelay: '240ms' }}
           >
-            <Link href="/projects?new=1" className="cc-cta-primary">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <Link href="/projects?new=1" className={buttonVariants({ size: 'lg' })}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   stroke="currentColor"
                   strokeLinecap="round"
@@ -95,7 +97,7 @@ export default function DashboardPage() {
                 />
               </svg>
               Crear proyecto
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   stroke="currentColor"
                   strokeLinecap="round"
@@ -105,13 +107,16 @@ export default function DashboardPage() {
                 />
               </svg>
             </Link>
-            <Link href="/projects" className="cc-cta-ghost">
+            <Link
+              href="/projects"
+              className={buttonVariants({ variant: 'hero-ghost', size: 'lg' })}
+            >
               Ver proyectos
             </Link>
-            <div className="ml-2 flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4 sm:ml-2">
               <span className="cc-hero-chip">
                 <span className="cc-hero-chip-icon">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path
                       stroke="currentColor"
                       strokeWidth="2"
@@ -120,11 +125,11 @@ export default function DashboardPage() {
                     />
                   </svg>
                 </span>
-                Access 24h · auto-refresh
+                Sesión segura · renovación automática
               </span>
               <span className="cc-hero-chip">
                 <span className="cc-hero-chip-icon">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path
                       stroke="currentColor"
                       strokeWidth="2"
@@ -146,7 +151,7 @@ export default function DashboardPage() {
                   href: '/projects?new=1',
                   label: 'Crear proyecto',
                   desc: 'Abre el diálogo de nuevo proyecto en un clic.',
-                  grad: 'linear-gradient(135deg, #22d3ee, #3b82f6)',
+                  grad: 'linear-gradient(135deg, #00b8e0, #1e6fe8)',
                   Icon: SheetIcon,
                   delay: 320,
                 },
@@ -154,7 +159,7 @@ export default function DashboardPage() {
                   href: '/design/beams',
                   label: 'Diseño de vigas',
                   desc: 'Flexión + cortante NSR-10 con DXF y PDF.',
-                  grad: 'linear-gradient(135deg, #10b981, #06b6d4)',
+                  grad: 'linear-gradient(135deg, #4dd0f0, #0098bd)',
                   Icon: BeamIcon,
                   delay: 400,
                 },
@@ -162,8 +167,8 @@ export default function DashboardPage() {
                   href: '/settings/organization',
                   label: 'Organización',
                   desc: 'Invita a tu equipo y gestiona permisos.',
-                  grad: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
-                  Icon: DxfIcon,
+                  grad: 'linear-gradient(135deg, #5aa0ff, #1858c7)',
+                  Icon: UsersIcon,
                   delay: 480,
                 },
               ] as const
@@ -171,7 +176,7 @@ export default function DashboardPage() {
               <Link
                 key={href}
                 href={href}
-                className="cc-shortcut-card cc-fade-up focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#050b18]"
+                className="cc-shortcut-card cc-fade-up focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-cc-navy-950"
                 style={{
                   ['--_accent-grad' as string]: grad,
                   animationDelay: `${delay}ms`,
@@ -189,41 +194,38 @@ export default function DashboardPage() {
           </div>
 
           {/* Stat chips */}
-          <div
-            className="mt-8 flex flex-wrap gap-3 cc-fade-up"
-            style={{ animationDelay: '560ms' }}
-          >
+          <div className="mt-8 flex flex-wrap gap-3 cc-fade-up" style={{ animationDelay: '560ms' }}>
             <StatChip
               label="Proyectos"
               value={overview?.n_projects ?? 0}
               loading={loading}
-              accent="#22d3ee"
+              accent="#00b8e0"
             />
             <StatChip
               label="Edificios"
               value={overview?.n_buildings ?? 0}
               loading={loading}
-              accent="#06b6d4"
+              accent="#0098bd"
             />
             <StatChip
-              label="Revisiones imported"
+              label="Revisiones importadas"
               value={overview?.n_revisions_imported ?? 0}
               loading={loading}
-              accent="#3b82f6"
+              accent="#1e6fe8"
               sub={overview ? `/ ${overview.n_revisions_total}` : undefined}
             />
             <StatChip
               label="Análisis"
               value={overview?.n_analyses_completed ?? 0}
               loading={loading}
-              accent="#6366f1"
+              accent="#5aa0ff"
               sub={overview ? `/ ${overview.n_analyses_total}` : undefined}
             />
             <StatChip
               label="Diseños"
               value={overview?.n_designs_completed ?? 0}
               loading={loading}
-              accent="#8b5cf6"
+              accent="#4dd0f0"
               sub={overview ? `/ ${overview.n_designs_total}` : undefined}
             />
           </div>
@@ -249,7 +251,7 @@ export default function DashboardPage() {
                 ) : !overview || overview.recent_activity.length === 0 ? (
                   <EmptyMini text="Sin actividad reciente. Crea un proyecto para empezar." />
                 ) : (
-                  <ul className="divide-y divide-cc-gray-100 dark:divide-cc-navy-800">
+                  <ul className="divide-y divide-line">
                     {overview.recent_activity.map((a, i) => (
                       <ActivityRow
                         key={`${a.kind}-${a.revision_id}-${a.created_at}-${i}`}
@@ -267,8 +269,9 @@ export default function DashboardPage() {
             <div className="mb-3 flex items-center justify-between">
               <SectionTitle className="mb-0">Proyectos recientes</SectionTitle>
               {!loading && projects.length > 0 && (
-                <Link href="/projects" className="text-cc-cyan-600 text-xs hover:underline">
-                  Ver todos →
+                <Link href="/projects" className={buttonVariants({ variant: 'link', size: 'xs' })}>
+                  Ver todos
+                  <ArrowRightIcon size={12} />
                 </Link>
               )}
             </div>
@@ -291,13 +294,11 @@ export default function DashboardPage() {
                       <li key={p.id}>
                         <Link
                           href={`/projects/${p.id}`}
-                          className="group flex items-center justify-between rounded-md px-2 py-2 text-sm hover:bg-cc-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-1 dark:hover:bg-cc-navy-800"
+                          className="group flex items-center justify-between rounded-md px-2 py-2 text-sm hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-1"
                         >
                           <div className="min-w-0 flex-1">
-                            <p className="truncate font-medium text-cc-gray-900 dark:text-white">
-                              {p.name}
-                            </p>
-                            <p className="truncate text-cc-gray-500 text-xs">
+                            <p className="truncate font-medium text-fg">{p.name}</p>
+                            <p className="truncate text-fg-muted text-xs">
                               {p.client ?? 'Sin cliente'}
                             </p>
                           </div>
@@ -328,9 +329,7 @@ export default function DashboardPage() {
 
 function SectionTitle({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <h2
-      className={`mb-3 font-semibold text-base tracking-tight text-cc-gray-900 dark:text-white ${className ?? ''}`}
-    >
+    <h2 className={`mb-3 font-semibold text-base tracking-tight text-fg ${className ?? ''}`}>
       {children}
     </h2>
   )
@@ -376,11 +375,11 @@ function ActivityRow({ item }: { item: RecentActivityItem }) {
   })
   const icon =
     item.kind === 'import' ? (
-      <CubeIcon size={16} className="text-cc-cyan-600" />
+      <CubeIcon size={16} className="text-accent" />
     ) : item.kind === 'analysis' ? (
-      <MomentIcon size={16} className="text-cc-blue-600" />
+      <MomentIcon size={16} className="text-accent" />
     ) : (
-      <BeamIcon size={16} className="text-cc-cyan-600" />
+      <BeamIcon size={16} className="text-accent" />
     )
   const kindLabel = { import: 'Importación', analysis: 'Análisis', design: 'Diseño' }[item.kind]
   const statusVariant: 'success' | 'danger' | 'info' | 'warning' =
@@ -397,17 +396,19 @@ function ActivityRow({ item }: { item: RecentActivityItem }) {
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="shrink-0">{icon}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-cc-gray-900 dark:text-white">
-            <span className="text-cc-gray-500">{kindLabel}: </span>
+          <p className="truncate text-fg">
+            <span className="text-fg-muted">{kindLabel}: </span>
             <span className="font-medium">{item.label}</span>
           </p>
-          <p className="truncate text-cc-gray-400 text-xs">
+          <p className="truncate text-fg-subtle text-xs">
             {item.project_name ? `${item.project_name} · ` : ''}
             {when}
           </p>
         </div>
       </div>
-      {item.status && <Badge variant={statusVariant}>{item.status}</Badge>}
+      {item.status && (
+        <Badge variant={statusVariant}>{STATUS_LABEL[item.status] ?? item.status}</Badge>
+      )}
     </div>
   )
   return (
@@ -415,7 +416,7 @@ function ActivityRow({ item }: { item: RecentActivityItem }) {
       {projectHref ? (
         <Link
           href={projectHref}
-          className="block rounded-md hover:bg-cc-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-1 dark:hover:bg-cc-navy-800"
+          className="block rounded-md hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-1"
         >
           {inner}
         </Link>
@@ -426,6 +427,19 @@ function ActivityRow({ item }: { item: RecentActivityItem }) {
   )
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  imported: 'Importado',
+  completed: 'Completado',
+  completed_with_warnings: 'Con advertencias',
+  invalid: 'Inválido',
+  failed: 'Falló',
+  pending: 'Pendiente',
+  queued: 'En cola',
+  running: 'En proceso',
+  processing: 'En proceso',
+  uploaded: 'Subido',
+}
+
 function EmptyMini({
   text,
   cta,
@@ -434,14 +448,19 @@ function EmptyMini({
   cta?: { href: string; label: string }
 }) {
   return (
-    <div className="py-6 text-center">
-      <p className="text-cc-gray-500 text-sm">{text}</p>
-      {cta && (
-        <Link href={cta.href} className="cc-cta-primary mt-3 inline-flex">
-          {cta.label}
-        </Link>
-      )}
-    </div>
+    <EmptyState
+      size="sm"
+      className="border-0 bg-transparent"
+      title={text}
+      action={
+        cta && (
+          <Link href={cta.href} className={buttonVariants({ size: 'sm' })}>
+            <PlusIcon size={14} />
+            {cta.label}
+          </Link>
+        )
+      }
+    />
   )
 }
 
@@ -462,7 +481,7 @@ const MODULES: ModuleDef[] = [
     desc: 'Flexión wu·L²/10 + cortante + estribos NSR-10. Export DXF y PDF.',
     Icon: BeamIcon,
     active: true,
-    accent: '#22d3ee',
+    accent: MODULE_ACCENT.beams,
     badgeLabel: 'Listo',
   },
   {
@@ -471,7 +490,7 @@ const MODULES: ModuleDef[] = [
     desc: 'Flexo-compresión biaxial Bresler, confinamiento DMO/DES.',
     Icon: ColumnIcon,
     active: true,
-    accent: '#3b82f6',
+    accent: MODULE_ACCENT.columns,
     badgeLabel: 'Listo',
   },
   {
@@ -480,16 +499,16 @@ const MODULES: ModuleDef[] = [
     desc: 'Cortante en plano, cuantías ρh/ρv, elementos de borde.',
     Icon: WallIcon,
     active: true,
-    accent: '#6366f1',
+    accent: MODULE_ACCENT.walls,
     badgeLabel: 'Listo',
   },
   {
     href: '/design/footings',
     label: 'Zapatas',
     desc: 'Dimensionamiento iterativo + punzonamiento + flexión.',
-    Icon: WallIcon,
+    Icon: FootingIcon,
     active: true,
-    accent: '#8b5cf6',
+    accent: MODULE_ACCENT.footings,
     badgeLabel: 'Listo',
   },
   {
@@ -498,35 +517,27 @@ const MODULES: ModuleDef[] = [
     desc: 'Vigas T (comparte pipeline de vigas).',
     Icon: BeamIcon,
     active: false,
-    accent: '#10b981',
+    accent: MODULE_ACCENT.joists,
     badgeLabel: 'Pronto',
   },
   {
     href: '/analysis',
     label: 'Análisis OpenSees',
-    desc: 'Linear-estático real (hoy solo quick_check).',
+    desc: 'Análisis lineal estático real (hoy solo chequeo preliminar).',
     Icon: MomentIcon,
     active: false,
-    accent: '#f59e0b',
+    accent: MODULE_ACCENT.analysis,
     badgeLabel: 'Fase 2b',
   },
 ]
 
 function ToolCard({ module, delay }: { module: ModuleDef; delay: number }) {
-  return (
-    <Link
-      href={module.active ? module.href : '#'}
-      className="cc-tool-card cc-fade-up focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-2"
-      data-active={module.active}
-      style={{
-        ['--_card-accent' as string]: module.accent,
-        animationDelay: `${delay}ms`,
-      }}
-      aria-disabled={!module.active}
-      onClick={(e) => {
-        if (!module.active) e.preventDefault()
-      }}
-    >
+  const style = {
+    ['--_card-accent' as string]: module.accent,
+    animationDelay: `${delay}ms`,
+  }
+  const body = (
+    <>
       <div className="flex items-start justify-between">
         <span className="cc-tool-card-icon" style={{ ['--_card-accent' as string]: module.accent }}>
           <module.Icon size={20} />
@@ -534,11 +545,26 @@ function ToolCard({ module, delay }: { module: ModuleDef; delay: number }) {
         <Badge variant={module.active ? 'success' : 'neutral'}>{module.badgeLabel}</Badge>
       </div>
       <div>
-        <p className="font-semibold text-sm text-cc-gray-900 dark:text-white">{module.label}</p>
-        <p className="mt-1 line-clamp-2 text-xs text-cc-gray-500 dark:text-cc-gray-400">
-          {module.desc}
-        </p>
+        <p className="font-semibold text-sm text-fg">{module.label}</p>
+        <p className="mt-1 line-clamp-2 text-xs text-fg-muted">{module.desc}</p>
       </div>
+    </>
+  )
+  if (!module.active) {
+    return (
+      <div className="cc-tool-card cc-fade-up" data-active={false} style={style} aria-disabled>
+        {body}
+      </div>
+    )
+  }
+  return (
+    <Link
+      href={module.href}
+      className="cc-tool-card cc-fade-up focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-2"
+      data-active
+      style={style}
+    >
+      {body}
     </Link>
   )
 }

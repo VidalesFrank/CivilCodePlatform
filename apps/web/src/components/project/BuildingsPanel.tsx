@@ -1,9 +1,9 @@
 'use client'
 
 import { AnalysisPanel } from '@/components/building/AnalysisPanel'
-import { ForcesLoader } from '@/components/building/ForcesLoader'
 import { ColumnDesignPanel } from '@/components/building/ColumnDesignPanel'
 import { DesignPanel } from '@/components/building/DesignPanel'
+import { ForcesLoader } from '@/components/building/ForcesLoader'
 import { ModelViewer3D } from '@/components/building/ModelViewer3D'
 import { SimpleDesignPanel } from '@/components/building/SimpleDesignPanel'
 import {
@@ -18,6 +18,7 @@ import {
 } from '@/lib/api'
 import { CubeIcon, DxfIcon } from '@civilcode/icons'
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -27,8 +28,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  EmptyState,
+  FormField,
   Input,
   Label,
+  Select,
   Skeleton,
 } from '@civilcode/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -64,7 +68,7 @@ export function BuildingsPanel({ projectId }: { projectId: string }) {
   }
 
   if (error) {
-    return <p className="text-cc-danger-600 text-sm">{error}</p>
+    return <Alert variant="danger">{error}</Alert>
   }
 
   return (
@@ -72,25 +76,18 @@ export function BuildingsPanel({ projectId }: { projectId: string }) {
       {/* Header con CTA primario upload */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-cc-gray-900 text-base dark:text-white">
-            Edificios y revisiones
-          </h3>
-          <p className="text-cc-gray-500 text-sm">
+          <h3 className="font-semibold text-fg text-base">Edificios y revisiones</h3>
+          <p className="text-fg-muted text-sm">
             Cada edificio puede tener varias revisiones (importaciones de modelo ETABS o ediciones
             manuales).
           </p>
         </div>
         {list.length > 0 && (
-          <Button variant="primary" onClick={() => setUploadOpen(true)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-              <path
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2.2"
-                d="M12 15V3m0 0l-4 4m4-4l4 4M3 15v4a2 2 0 002 2h14a2 2 0 002-2v-4"
-              />
-            </svg>
+          <Button
+            variant="primary"
+            onClick={() => setUploadOpen(true)}
+            leadingIcon={<UploadIcon />}
+          >
             Subir modelo ETABS
           </Button>
         )}
@@ -121,51 +118,46 @@ export function BuildingsPanel({ projectId }: { projectId: string }) {
   )
 }
 
+function UploadIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="2.2"
+        d="M12 15V3m0 0l-4 4m4-4l4 4M3 15v4a2 2 0 002 2h14a2 2 0 002-2v-4"
+      />
+    </svg>
+  )
+}
+
+const REVISION_STATUS_LABEL: Record<string, string> = {
+  draft: 'Borrador',
+  queued: 'En cola',
+  importing: 'Importando',
+  imported: 'Importada',
+  invalid: 'Inválida',
+  failed: 'Fallida',
+}
+
+function revisionStatusLabel(status: string): string {
+  return REVISION_STATUS_LABEL[status] ?? status
+}
+
 function EmptyDropZone({ onClick }: { onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group w-full rounded-xl border-2 border-cc-gray-200 border-dashed bg-cc-gray-50 px-6 py-12 text-center transition-colors hover:border-cc-cyan-500/60 hover:bg-cc-cyan-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 dark:border-cc-navy-700 dark:bg-cc-navy-800/40 dark:hover:border-cc-cyan-500/60 dark:hover:bg-cc-cyan-500/10"
-    >
-      <span
-        aria-hidden
-        className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl text-white transition-transform group-hover:scale-110"
-        style={{
-          background: 'linear-gradient(135deg, #22d3ee 0%, #3b82f6 100%)',
-          boxShadow: '0 10px 24px -10px rgba(34,211,238,0.6)',
-        }}
-      >
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-          <path
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2.2"
-            d="M12 15V3m0 0l-4 4m4-4l4 4M3 15v4a2 2 0 002 2h14a2 2 0 002-2v-4"
-          />
-        </svg>
-      </span>
-      <h4 className="mt-4 font-semibold text-cc-gray-900 text-lg dark:text-white">
-        Sube tu primer modelo ETABS
-      </h4>
-      <p className="mx-auto mt-1 max-w-md text-cc-gray-500 text-sm">
-        Archivo <code className="font-mono">.e2k</code> o <code className="font-mono">.xlsx</code>.
-        Crearemos el edificio automáticamente y dispararemos el import.
-      </p>
-      <span className="mt-6 inline-flex items-center gap-2 font-medium text-cc-cyan-600 text-sm dark:text-cc-cyan-400">
-        Seleccionar archivo
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2.2"
-            d="M5 12h14M13 6l6 6-6 6"
-          />
-        </svg>
-      </span>
-    </button>
+    <EmptyState
+      icon={<UploadIcon size={24} />}
+      title="Sube tu primer modelo ETABS"
+      description={
+        <>
+          Archivo <code className="font-mono">.e2k</code> o <code className="font-mono">.xlsx</code>
+          . Crearemos el edificio automáticamente y dispararemos la importación.
+        </>
+      }
+      action={<Button onClick={onClick}>Seleccionar archivo</Button>}
+    />
   )
 }
 
@@ -221,43 +213,40 @@ function UploadWizard({
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-[90vw] max-w-[32rem]">
+    <form onSubmit={onSubmit} className="w-full">
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Subir modelo ETABS</DialogTitle>
           <DialogDescription>
-            Archivo <strong>.e2k</strong> o <strong>.xlsx</strong>. Puedes crear un edificio nuevo
-            o agregar la revisión a uno existente.
+            Archivo <strong>.e2k</strong> o <strong>.xlsx</strong>. Puedes crear un edificio nuevo o
+            agregar la revisión a uno existente.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {/* File picker */}
           <div className="space-y-2">
-            <Label className="cc-label-mono">Archivo</Label>
+            <Label htmlFor="etabs-file" required>
+              Archivo
+            </Label>
             <div
-              className={`flex items-center justify-between rounded-md border border-dashed px-3 py-3 transition-colors ${
-                file
-                  ? 'border-cc-cyan-500/60 bg-cc-cyan-500/5 dark:border-cc-cyan-500/50'
-                  : 'border-cc-gray-300 bg-cc-gray-50 dark:border-cc-navy-700 dark:bg-cc-navy-800/50'
+              className={`flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-3 transition-colors ${
+                file ? 'border-cc-cyan-500/60 bg-cc-cyan-500/5' : 'border-line-strong bg-surface-2'
               }`}
             >
               <div className="min-w-0 flex-1">
                 {file ? (
                   <>
-                    <p className="truncate font-medium text-cc-gray-900 text-sm dark:text-white">
-                      {file.name}
-                    </p>
-                    <p className="text-cc-gray-500 text-xs">
-                      {(file.size / 1024).toFixed(1)} KB
-                    </p>
+                    <p className="truncate font-medium text-fg text-sm">{file.name}</p>
+                    <p className="text-fg-muted text-xs">{(file.size / 1024).toFixed(1)} KB</p>
                   </>
                 ) : (
-                  <p className="text-cc-gray-500 text-sm">Ningún archivo seleccionado.</p>
+                  <p className="text-fg-muted text-sm">Ningún archivo seleccionado.</p>
                 )}
               </div>
               <input
                 ref={fileRef}
+                id="etabs-file"
                 type="file"
                 accept=".e2k,.xlsx"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
@@ -265,7 +254,7 @@ function UploadWizard({
               />
               <Button
                 type="button"
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 onClick={() => fileRef.current?.click()}
               >
@@ -276,82 +265,73 @@ function UploadWizard({
 
           {/* Toggle new vs existing building */}
           {existingBuildings.length > 0 && (
-            <div className="rounded-md border border-cc-gray-200 p-3 dark:border-cc-navy-700">
-              <div className="flex gap-1">
+            <div className="rounded-lg border border-line p-3">
+              <fieldset className="cc-toolbar-group flex w-full" aria-label="Destino">
                 <button
                   type="button"
-                  className="cc-group-tab flex-1 justify-center"
+                  className="cc-toolbar-group-btn flex-1"
                   data-active={mode === 'new'}
+                  aria-pressed={mode === 'new'}
                   onClick={() => setMode('new')}
                 >
                   Nuevo edificio
                 </button>
                 <button
                   type="button"
-                  className="cc-group-tab flex-1 justify-center"
+                  className="cc-toolbar-group-btn flex-1"
                   data-active={mode === 'existing'}
+                  aria-pressed={mode === 'existing'}
                   onClick={() => setMode('existing')}
                 >
                   Agregar a existente
                 </button>
-              </div>
+              </fieldset>
               {mode === 'new' ? (
-                <div className="mt-3 space-y-2">
-                  <Label htmlFor="bname" className="cc-label-mono">
-                    Nombre del edificio
-                  </Label>
+                <FormField
+                  id="bname"
+                  label="Nombre del edificio"
+                  hint="Si lo dejas vacío, usaremos el nombre del archivo."
+                  className="mt-3"
+                >
                   <Input
-                    id="bname"
                     value={buildingName}
                     onChange={(e) => setBuildingName(e.target.value)}
                     placeholder={file?.name.replace(/\.[^.]+$/, '') ?? 'Torre A'}
                   />
-                  <p className="text-cc-gray-500 text-xs">
-                    Si lo dejas vacío, usaremos el nombre del archivo.
-                  </p>
-                </div>
+                </FormField>
               ) : (
-                <div className="mt-3 space-y-2">
-                  <Label htmlFor="bid" className="cc-label-mono">
-                    Edificio existente
-                  </Label>
-                  <select
-                    id="bid"
+                <FormField id="bid" label="Edificio existente" required className="mt-3">
+                  <Select
                     value={existingBuildingId}
                     onChange={(e) => setExistingBuildingId(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-cc-gray-200 bg-white px-3 text-sm text-cc-gray-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 dark:border-cc-navy-700 dark:bg-cc-navy-900 dark:text-white"
-                    required
                   >
                     {existingBuildings.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
                     ))}
-                  </select>
-                </div>
+                  </Select>
+                </FormField>
               )}
             </div>
           )}
 
           {existingBuildings.length === 0 && (
-            <div className="space-y-2">
-              <Label htmlFor="bname" className="cc-label-mono">
-                Nombre del edificio (opcional)
-              </Label>
+            <FormField
+              id="bname"
+              label="Nombre del edificio (opcional)"
+              hint="Si lo dejas vacío, usaremos el nombre del archivo."
+            >
               <Input
-                id="bname"
                 value={buildingName}
                 onChange={(e) => setBuildingName(e.target.value)}
                 placeholder={file?.name.replace(/\.[^.]+$/, '') ?? 'Torre A'}
               />
-              <p className="text-cc-gray-500 text-xs">
-                Si lo dejas vacío, usaremos el nombre del archivo.
-              </p>
-            </div>
+            </FormField>
           )}
 
           {/* Auto-import toggle */}
-          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-cc-gray-200 p-3 dark:border-cc-navy-700">
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 hover:bg-surface-2">
             <input
               type="checkbox"
               checked={autoImport}
@@ -359,10 +339,8 @@ function UploadWizard({
               className="mt-0.5 h-4 w-4 accent-cc-cyan-600"
             />
             <div className="text-sm">
-              <p className="font-medium text-cc-gray-900 dark:text-white">
-                Importar automáticamente al subir
-              </p>
-              <p className="text-cc-gray-500 text-xs">
+              <p className="font-medium text-fg">Importar automáticamente al subir</p>
+              <p className="text-fg-muted text-xs">
                 Dispara el pipeline Celery de parser E2K → canonical → SQL. Puedes ver el progreso
                 en la fila de la revisión.
               </p>
@@ -371,13 +349,13 @@ function UploadWizard({
         </div>
 
         {error && (
-          <p className="mt-3 rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm dark:bg-cc-danger-500/20 dark:text-cc-danger-500">
+          <Alert variant="danger" className="mt-4">
             {error}
-          </p>
+          </Alert>
         )}
 
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={loading}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
             Cancelar
           </Button>
           <Button type="submit" loading={loading} disabled={!file}>
@@ -415,61 +393,61 @@ function BuildingCard({ building, delay }: { building: Building; delay: number }
       className="cc-fade-up overflow-hidden"
       style={{ animationDelay: `${delay}ms` }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-cc-gray-100 border-b px-5 py-4 dark:border-cc-navy-800">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-line border-b px-5 py-4">
         <div className="flex items-center gap-3">
-          <span
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg"
-            style={{
-              background: 'color-mix(in srgb, #3b82f6 12%, transparent)',
-              color: '#3b82f6',
-              border: '1px solid color-mix(in srgb, #3b82f6 25%, transparent)',
-            }}
-          >
+          <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-cc-blue-600/25 bg-cc-blue-600/10 text-cc-blue-600 dark:text-cc-blue-400">
             <CubeIcon size={20} />
           </span>
           <div>
-            <p className="font-semibold text-cc-gray-900 dark:text-white">{building.name}</p>
-            <p className="text-cc-gray-500 text-xs">
+            <p className="font-semibold text-fg">{building.name}</p>
+            <p className="text-fg-muted text-xs">
               {detail
                 ? `${detail.revisions.length} ${detail.revisions.length === 1 ? 'revisión' : 'revisiones'}`
-                : 'cargando…'}
+                : 'Cargando…'}
               {latestRevision && (
                 <>
-                  {' · '}última: <span className="font-mono">#{latestRevision.revision_number}</span>
+                  {' · '}última:{' '}
+                  <span className="font-mono">#{latestRevision.revision_number}</span>
                   <Badge
                     variant={
                       latestRevision.status === 'imported'
                         ? 'success'
                         : latestRevision.status === 'invalid'
                           ? 'danger'
-                          : latestRevision.status === 'queued' || latestRevision.status === 'importing'
+                          : latestRevision.status === 'queued' ||
+                              latestRevision.status === 'importing'
                             ? 'info'
                             : 'warning'
                     }
                     className="ml-2"
                   >
-                    {latestRevision.status}
+                    {revisionStatusLabel(latestRevision.status)}
                   </Badge>
                 </>
               )}
             </p>
           </div>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+        >
           {expanded ? 'Ocultar revisiones' : 'Ver revisiones'}
         </Button>
       </div>
 
       {error && (
-        <p className="mx-5 my-2 rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-xs dark:bg-cc-danger-500/20">
+        <Alert variant="danger" className="mx-5 my-3">
           {error}
-        </p>
+        </Alert>
       )}
 
       {expanded && detail && (
         <div className="px-5 py-4">
           {detail.revisions.length === 0 ? (
-            <p className="py-4 text-center text-cc-gray-500 text-sm">
+            <p className="py-4 text-center text-fg-muted text-sm">
               Este edificio aún no tiene revisiones. Sube un modelo ETABS desde el botón de arriba.
             </p>
           ) : (
@@ -565,21 +543,21 @@ function RevisionRow({
   ]
 
   return (
-    <li className="rounded-lg border border-cc-gray-200 bg-cc-gray-50 dark:border-cc-navy-700 dark:bg-cc-navy-800/50">
+    <li className="rounded-lg border border-line bg-surface-2">
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-3">
-          <DxfIcon size={20} className="text-cc-cyan-600 dark:text-cc-cyan-400" />
+          <DxfIcon size={20} className="text-accent" aria-hidden="true" />
           <div>
-            <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
+            <p className="font-medium text-fg text-sm">
               Revisión #{revision.revision_number}{' '}
-              <span className="font-mono text-xs text-cc-gray-400">· {revision.source}</span>
+              <span className="font-mono text-xs text-fg-subtle">· {revision.source}</span>
             </p>
-            <p className="text-cc-gray-500 text-xs">{revision.notes ?? '—'}</p>
+            <p className="text-fg-muted text-xs">{revision.notes ?? '—'}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant={statusVariant}>{revision.status}</Badge>
-          {isActive && <Badge variant="info">activa</Badge>}
+          <Badge variant={statusVariant}>{revisionStatusLabel(revision.status)}</Badge>
+          {isActive && <Badge variant="info">Activa</Badge>}
           {canImport && (
             <Button size="sm" variant="primary" onClick={onImport} loading={working}>
               Importar
@@ -589,22 +567,21 @@ function RevisionRow({
       </div>
 
       {error && (
-        <p className="mx-4 mb-2 rounded-md bg-cc-danger-100 px-2 py-1 text-cc-danger-600 text-xs dark:bg-cc-danger-500/20">
+        <Alert variant="danger" className="mx-4 mb-3">
           {error}
-        </p>
+        </Alert>
       )}
 
       {canView && (
         <>
-          <div className="border-cc-gray-200 border-t px-3 py-3 dark:border-cc-navy-700">
-            <ForcesLoader
-              buildingId={buildingId}
-              revision={revision}
-              onChanged={onChanged}
-            />
+          <div className="border-line border-t px-3 py-3">
+            <ForcesLoader buildingId={buildingId} revision={revision} onChanged={onChanged} />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 overflow-x-auto border-cc-gray-200 border-t px-3 py-2 dark:border-cc-navy-700">
+          <fieldset
+            className="flex flex-wrap items-center gap-1 overflow-x-auto border-line border-t px-3 py-2"
+            aria-label="Herramientas de la revisión"
+          >
             {panelTabs.map((t) => {
               const active = activePanel === t.key
               const loading = t.key === 'viewer' && loadingGeom
@@ -614,12 +591,13 @@ function RevisionRow({
                   type="button"
                   onClick={() => void openPanel(t.key)}
                   data-active={active}
+                  aria-pressed={active}
                   className="cc-group-tab"
                   disabled={loading}
                 >
                   {loading && (
                     <svg
-                      aria-hidden
+                      aria-hidden="true"
                       className="h-3.5 w-3.5 animate-spin"
                       viewBox="0 0 24 24"
                       fill="none"
@@ -643,30 +621,30 @@ function RevisionRow({
                 </button>
               )
             })}
-          </div>
+          </fieldset>
 
           {activePanel === 'viewer' && geometry && (
-            <div className="border-cc-gray-200 border-t bg-white p-4 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+            <div className="border-line border-t bg-surface p-4">
               <ModelViewer3D geometry={geometry} />
             </div>
           )}
           {activePanel === 'analysis' && (
-            <div className="border-cc-gray-200 border-t bg-white p-4 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+            <div className="border-line border-t bg-surface p-4">
               <AnalysisPanel buildingId={buildingId} revisionId={revision.id} />
             </div>
           )}
           {activePanel === 'beams' && (
-            <div className="border-cc-gray-200 border-t bg-white p-4 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+            <div className="border-line border-t bg-surface p-4">
               <DesignPanel buildingId={buildingId} revisionId={revision.id} />
             </div>
           )}
           {activePanel === 'columns' && (
-            <div className="border-cc-gray-200 border-t bg-white p-4 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+            <div className="border-line border-t bg-surface p-4">
               <ColumnDesignPanel buildingId={buildingId} revisionId={revision.id} />
             </div>
           )}
           {activePanel === 'walls' && (
-            <div className="border-cc-gray-200 border-t bg-white p-4 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+            <div className="border-line border-t bg-surface p-4">
               <SimpleDesignPanel
                 buildingId={buildingId}
                 revisionId={revision.id}
@@ -674,15 +652,13 @@ function RevisionRow({
                 description="Cuantías mínimas ρh/ρv, Vn con factor αc por relación hw/Lw, flag de elementos de borde confinados."
                 elementKinds={['wall']}
                 listDesigns={wallDesignsApi.list}
-                dispatchByLevel={(bId, rId, lId) =>
-                  wallDesignsApi.createByLevel(bId, rId, lId, {})
-                }
+                dispatchByLevel={(bId, rId, lId) => wallDesignsApi.createByLevel(bId, rId, lId, {})}
                 emptyLevelMessage="Si no hay muros en la revisión importada, el endpoint devolverá 400."
               />
             </div>
           )}
           {activePanel === 'footings' && (
-            <div className="border-cc-gray-200 border-t bg-white p-4 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+            <div className="border-line border-t bg-surface p-4">
               <SimpleDesignPanel
                 buildingId={buildingId}
                 revisionId={revision.id}

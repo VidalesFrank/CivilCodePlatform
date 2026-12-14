@@ -30,6 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <head>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: script estático anti-parpadeo de tema */}
         <script dangerouslySetInnerHTML={{ __html: noFlash }} />
       </head>
       <body>

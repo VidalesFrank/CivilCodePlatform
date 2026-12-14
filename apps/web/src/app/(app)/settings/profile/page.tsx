@@ -1,14 +1,15 @@
 'use client'
 
-import { ApiError, type UserPublic, auth } from '@/lib/api'
 import { LogOutIcon, SparkleIcon } from '@/components/shell/nav-icons'
+import { ApiError, type UserPublic, auth } from '@/lib/api'
 import {
+  Alert,
   Avatar,
   AvatarFallback,
   Badge,
   Button,
+  FormField,
   Input,
-  Label,
   Skeleton,
 } from '@civilcode/ui'
 import { useRouter } from 'next/navigation'
@@ -51,15 +52,21 @@ export default function ProfilePage() {
       setUser(updated)
       setMessage({ kind: 'ok', text: 'Perfil actualizado.' })
     } catch (err) {
-      setMessage({ kind: 'err', text: err instanceof ApiError ? err.message : 'Error de red' })
+      setMessage({
+        kind: 'err',
+        text: err instanceof ApiError ? err.message : 'No pudimos conectar con el servidor.',
+      })
     } finally {
       setSaving(false)
     }
   }
 
   async function onLogout() {
-    await auth.logout()
-    router.push('/login')
+    try {
+      await auth.logout()
+    } finally {
+      router.push('/login')
+    }
   }
 
   if (loading) {
@@ -74,21 +81,19 @@ export default function ProfilePage() {
   return (
     <div className="space-y-5">
       <div className="cc-panel flex flex-wrap items-center gap-5">
-        <Avatar className="h-20 w-20 text-lg">
-          <AvatarFallback>{initials(user?.full_name)}</AvatarFallback>
+        <Avatar className="size-16">
+          <AvatarFallback className="text-lg">{initials(user?.full_name)}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-semibold text-cc-gray-900 text-lg tracking-tight dark:text-white">
-              {user?.full_name}
-            </h2>
+            <h2 className="font-semibold text-fg text-lg tracking-tight">{user?.full_name}</h2>
             {user?.is_admin && <Badge variant="info">Admin</Badge>}
           </div>
-          <p className="truncate text-cc-gray-500 text-sm">{user?.email}</p>
+          <p className="truncate text-fg-muted text-sm">{user?.email}</p>
         </div>
         <div className="shrink-0 text-right">
           <p className="cc-label-mono text-[10px]">Plan</p>
-          <p className="mt-1 font-mono text-cc-gray-900 text-sm dark:text-white">Beta</p>
+          <p className="mt-1 font-mono text-fg text-sm">Beta</p>
         </div>
       </div>
 
@@ -99,34 +104,35 @@ export default function ProfilePage() {
         </div>
         <form onSubmit={onSave} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="email">Correo electrónico</Label>
-              <Input id="email" value={user?.email ?? ''} disabled />
-              <p className="text-cc-gray-400 text-xs">Contacta al soporte para cambiar el correo.</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="full_name">Nombre completo</Label>
+            <FormField
+              id="email"
+              label="Correo electrónico"
+              hint="Contacta al soporte para cambiar el correo."
+            >
+              <Input value={user?.email ?? ''} disabled />
+            </FormField>
+            <FormField
+              id="full_name"
+              label="Nombre completo"
+              required
+              error={fullName.trim() ? undefined : 'El nombre no puede quedar vacío.'}
+            >
               <Input
-                id="full_name"
+                autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                required
               />
-            </div>
+            </FormField>
           </div>
           {message && (
-            <p
-              className={
-                message.kind === 'ok'
-                  ? 'rounded-md bg-cc-success-100 px-3 py-2 text-cc-success-600 text-sm dark:bg-cc-success-500/20 dark:text-cc-success-500'
-                  : 'rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm dark:bg-cc-danger-500/20 dark:text-cc-danger-500'
-              }
-            >
-              {message.text}
-            </p>
+            <Alert variant={message.kind === 'ok' ? 'success' : 'danger'}>{message.text}</Alert>
           )}
           <div className="flex justify-end">
-            <Button type="submit" loading={saving}>
+            <Button
+              type="submit"
+              loading={saving}
+              disabled={!fullName.trim() || fullName === user?.full_name}
+            >
               Guardar cambios
             </Button>
           </div>
@@ -139,25 +145,21 @@ export default function ProfilePage() {
           <Badge variant="neutral">Pronto</Badge>
         </div>
         <div className="space-y-3">
-          <div className="flex items-start justify-between gap-4 rounded-lg border border-cc-gray-100 p-3 dark:border-cc-navy-800">
+          <div className="flex items-start justify-between gap-4 rounded-lg border border-line p-3">
             <div className="min-w-0">
-              <p className="font-medium text-cc-gray-900 text-sm dark:text-white">Contraseña</p>
-              <p className="text-cc-gray-500 text-xs">Actualiza tu contraseña periódicamente.</p>
+              <p className="font-medium text-fg text-sm">Contraseña</p>
+              <p className="text-fg-muted text-xs">Actualiza tu contraseña periódicamente.</p>
             </div>
-            <Button variant="ghost" size="sm" disabled>
+            <Button variant="outline" size="sm" disabled>
               Cambiar
             </Button>
           </div>
-          <div className="flex items-start justify-between gap-4 rounded-lg border border-cc-gray-100 p-3 dark:border-cc-navy-800">
+          <div className="flex items-start justify-between gap-4 rounded-lg border border-line p-3">
             <div className="min-w-0">
-              <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-                Tokens de API
-              </p>
-              <p className="text-cc-gray-500 text-xs">
-                Para acceso programático (próximamente).
-              </p>
+              <p className="font-medium text-fg text-sm">Tokens de API</p>
+              <p className="text-fg-muted text-xs">Para acceso programático (próximamente).</p>
             </div>
-            <Button variant="ghost" size="sm" disabled>
+            <Button variant="outline" size="sm" disabled>
               Gestionar
             </Button>
           </div>
@@ -170,33 +172,25 @@ export default function ProfilePage() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-              Este navegador
-            </p>
-            <p className="text-cc-gray-500 text-xs">
+            <p className="font-medium text-fg text-sm">Este navegador</p>
+            <p className="text-fg-muted text-xs">
               Cerrar sesión limpiará las cookies de autenticación de este dispositivo.
             </p>
           </div>
-          <Button variant="outline" onClick={onLogout}>
-            <LogOutIcon size={15} />
+          <Button variant="danger-outline" onClick={onLogout} leadingIcon={<LogOutIcon />}>
             Cerrar sesión
           </Button>
         </div>
       </div>
 
-      <div className="cc-panel bg-gradient-to-br from-cc-cyan-500/5 to-cc-blue-500/5 dark:from-cc-cyan-500/10 dark:to-cc-blue-500/5">
+      <div className="cc-panel bg-gradient-to-br from-cc-cyan-500/5 to-cc-blue-500/5">
         <div className="flex items-start gap-3">
-          <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-cc-cyan-600 dark:text-cc-cyan-400"
-            style={{ background: 'color-mix(in srgb, #22d3ee 14%, transparent)' }}
-          >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-cc-cyan-500/15 text-accent">
             <SparkleIcon size={18} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-cc-gray-900 text-sm dark:text-white">
-              ¿Quieres feedback personalizado?
-            </p>
-            <p className="mt-0.5 text-cc-gray-500 text-xs">
+            <p className="font-semibold text-fg text-sm">¿Quieres feedback personalizado?</p>
+            <p className="mt-0.5 text-fg-muted text-xs">
               CivilCode Studio está en beta. Tu opinión como ingeniero estructural guía la hoja de
               ruta.
             </p>

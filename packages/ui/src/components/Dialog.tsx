@@ -6,10 +6,18 @@ import { cn } from '../lib/cn'
 export interface DialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Ancho máximo: sm 24rem · md 32rem (defecto) · lg 42rem. */
+  size?: 'sm' | 'md' | 'lg'
   children: React.ReactNode
 }
 
-export function Dialog({ open, onOpenChange, children }: DialogProps) {
+const DIALOG_WIDTH = {
+  sm: 'w-[min(24rem,calc(100vw-2rem))]',
+  md: 'w-[min(32rem,calc(100vw-2rem))]',
+  lg: 'w-[min(42rem,calc(100vw-2rem))]',
+} as const
+
+export function Dialog({ open, onOpenChange, size = 'md', children }: DialogProps) {
   const ref = React.useRef<HTMLDialogElement>(null)
 
   React.useEffect(() => {
@@ -27,7 +35,7 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
         // Close when clicking the backdrop (dialog element itself)
         if (e.target === ref.current) onOpenChange(false)
       }}
-      className="rounded-lg bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-cc-navy-900"
+      className={cn(DIALOG_WIDTH[size], 'bg-surface p-0 text-fg')}
     >
       {children}
     </dialog>
@@ -49,13 +57,11 @@ export function DialogHeader({ children }: { children: React.ReactNode }) {
 }
 
 export function DialogTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="font-semibold text-cc-gray-900 text-lg dark:text-white">{children}</h2>
-  )
+  return <h2 className="font-semibold text-fg text-lg tracking-tight">{children}</h2>
 }
 
 export function DialogDescription({ children }: { children: React.ReactNode }) {
-  return <p className="text-cc-gray-500 text-sm">{children}</p>
+  return <p className="text-fg-muted text-sm">{children}</p>
 }
 
 export function DialogFooter({ children }: { children: React.ReactNode }) {

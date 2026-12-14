@@ -15,12 +15,14 @@ import { CheckIcon, ChevronDownIcon, PlusIcon, UsersIcon } from './nav-icons'
 const SELECTED_KEY = 'cc-org-id'
 
 function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('') || 'CC'
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('') || 'CC'
+  )
 }
 
 export function OrgSelector() {
@@ -93,11 +95,9 @@ export function OrgSelector() {
           >
             <span className="cc-org-avatar">{initialsOf(org.name)}</span>
             <span className="flex-1 min-w-0">
-              <span className="block truncate font-medium text-cc-gray-900 text-sm dark:text-white">
-                {org.name}
-              </span>
-              <span className="block truncate text-cc-gray-500 text-xs">
-                {org.is_personal ? 'Personal' : org.role}
+              <span className="block truncate font-medium text-fg text-sm">{org.name}</span>
+              <span className="block truncate text-fg-muted text-xs">
+                {org.is_personal ? 'Personal' : 'Compartida'}
               </span>
             </span>
             {selected.id === org.id && <CheckIcon size={14} />}
@@ -113,7 +113,7 @@ export function OrgSelector() {
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => router.push('/settings/organization?new=1')}
-          className="flex items-center gap-2 text-cc-cyan-600 dark:text-cc-cyan-400"
+          className="flex items-center gap-2 text-accent"
         >
           <PlusIcon size={15} />
           Nueva organización

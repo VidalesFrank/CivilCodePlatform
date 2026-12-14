@@ -28,7 +28,7 @@ export interface ColumnCrossSectionProps {
 
 const BAR_DIAM_MM: Record<string, number> = {
   '#3': 9.525,
-  '#4': 12.70,
+  '#4': 12.7,
   '#5': 15.875,
   '#6': 19.05,
   '#7': 22.225,
@@ -70,10 +70,10 @@ export function ColumnCrossSection({
 
   return (
     <div className="flex flex-col items-center gap-2">
-      {label && (
-        <div className="cc-label-mono text-[10px] text-cc-gray-500">{label}</div>
-      )}
+      {label && <div className="cc-label-mono text-[10px] text-fg-muted">{label}</div>}
       <svg
+        role="img"
+        aria-label={`Sección transversal de columna ${bCm}×${hCm} cm`}
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
@@ -88,7 +88,7 @@ export function ColumnCrossSection({
           fill="var(--cc-concrete, rgba(100,116,139,0.08))"
           stroke="currentColor"
           strokeWidth={1.5}
-          className="text-cc-gray-700 dark:text-cc-gray-300"
+          className="text-fg-secondary"
           rx={2}
         />
         {/* Estribo */}
@@ -104,11 +104,7 @@ export function ColumnCrossSection({
           strokeDasharray={ductility === 'DES' ? undefined : '4 2'}
         />
         {/* Gancho del estribo (visual, esquina SW) */}
-        <g
-          stroke="#f59e0b"
-          strokeWidth={Math.max(1.5, stirrupBarPx * 0.9)}
-          fill="none"
-        >
+        <g stroke="#f59e0b" strokeWidth={Math.max(1.5, stirrupBarPx * 0.9)} fill="none">
           {ductility === 'DES' ? (
             <path
               d={`M ${x0 + stirrupInset + 4} ${y0 + stirrupInset + 4}
@@ -140,20 +136,10 @@ export function ColumnCrossSection({
           )
         })}
         {/* Cota b (abajo) */}
-        <g
-          stroke="currentColor"
-          className="text-cc-gray-500"
-          strokeWidth={0.75}
-          fill="none"
-        >
+        <g stroke="currentColor" className="text-fg-muted" strokeWidth={0.75} fill="none">
           <line x1={x0} y1={size - pad / 2} x2={x0 + w} y2={size - pad / 2} />
           <line x1={x0} y1={size - pad / 2 - 3} x2={x0} y2={size - pad / 2 + 3} />
-          <line
-            x1={x0 + w}
-            y1={size - pad / 2 - 3}
-            x2={x0 + w}
-            y2={size - pad / 2 + 3}
-          />
+          <line x1={x0 + w} y1={size - pad / 2 - 3} x2={x0 + w} y2={size - pad / 2 + 3} />
         </g>
         <text
           x={size / 2}
@@ -161,17 +147,12 @@ export function ColumnCrossSection({
           textAnchor="middle"
           fontSize="10"
           fill="currentColor"
-          className="text-cc-gray-600"
+          className="text-fg-secondary"
         >
           b = {bCm.toFixed(0)} cm
         </text>
         {/* Cota h (izquierda) */}
-        <g
-          stroke="currentColor"
-          className="text-cc-gray-500"
-          strokeWidth={0.75}
-          fill="none"
-        >
+        <g stroke="currentColor" className="text-fg-muted" strokeWidth={0.75} fill="none">
           <line x1={pad / 2} y1={y0} x2={pad / 2} y2={y0 + h} />
           <line x1={pad / 2 - 3} y1={y0} x2={pad / 2 + 3} y2={y0} />
           <line x1={pad / 2 - 3} y1={y0 + h} x2={pad / 2 + 3} y2={y0 + h} />
@@ -182,15 +163,16 @@ export function ColumnCrossSection({
           textAnchor="middle"
           fontSize="10"
           fill="currentColor"
-          className="text-cc-gray-600"
+          className="text-fg-secondary"
           transform={`rotate(-90 10 ${size / 2})`}
         >
           h = {hCm.toFixed(0)} cm
         </text>
       </svg>
       {/* Resumen armado */}
-      <div className="cc-label-mono text-[10px] text-cc-gray-600 dark:text-cc-gray-400">
-        {bars.length} barras {bars[0]?.bar ?? '#5'} · estribo #3 {ductility === 'DES' ? '(gancho 135°)' : '(gancho 90°)'}
+      <div className="cc-label-mono text-[10px] text-fg-secondary">
+        {bars.length} barras {bars[0]?.bar ?? '#5'} · estribo #3{' '}
+        {ductility === 'DES' ? '(gancho 135°)' : '(gancho 90°)'}
       </div>
     </div>
   )

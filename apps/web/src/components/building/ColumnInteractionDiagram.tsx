@@ -39,9 +39,9 @@ function buildCurve(phiPnMaxKN: number, phiMnKNm: number, phiTnKN: number): Pt[]
   // Punto 1: compresión pura
   const p1: Pt = { m: 0, p: phiPnMaxKN }
   // Punto 2: transición alta compresión (~0.8·phiPn_max, pequeño M)
-  const p2: Pt = { m: 0.45 * phiMnKNm, p: 0.80 * phiPnMaxKN }
+  const p2: Pt = { m: 0.45 * phiMnKNm, p: 0.8 * phiPnMaxKN }
   // Punto 3: balanceada (aprox)
-  const p3: Pt = { m: phiMnKNm * 1.15, p: 0.40 * phiPnMaxKN }
+  const p3: Pt = { m: phiMnKNm * 1.15, p: 0.4 * phiPnMaxKN }
   // Punto 4: flexión pura (M=phiMn, P=0)
   const p4: Pt = { m: phiMnKNm, p: 0 }
   // Punto 5: tracción pura
@@ -78,10 +78,7 @@ function Subplot({
   const pMax = Math.max(phiPnMax * 1.1, pu * 1.1, 1)
   const pMin = Math.min(-phiTn * 1.1, -10)
 
-  const curve = useMemo(
-    () => buildCurve(phiPnMax, phiMn, phiTn),
-    [phiPnMax, phiMn, phiTn],
-  )
+  const curve = useMemo(() => buildCurve(phiPnMax, phiMn, phiTn), [phiPnMax, phiMn, phiTn])
 
   const sx = (m: number) => padL + (m / mMax) * (w - padL - padR)
   const sy = (p: number) => {
@@ -135,7 +132,14 @@ function Subplot({
   for (let v = 0; v <= mMax; v += mMax / 4) mTicks.push(v)
 
   return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ fontFamily: 'var(--font-mono)' }}>
+    <svg
+      role="img"
+      aria-label="Diagrama de interacción P-M"
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      style={{ fontFamily: 'var(--font-mono)' }}
+    >
       {/* Título */}
       <text
         x={w / 2}
@@ -144,7 +148,7 @@ function Subplot({
         fontSize="11"
         fontWeight="600"
         fill="currentColor"
-        className="text-cc-gray-700 dark:text-cc-gray-200"
+        className="text-fg-secondary"
       >
         {title}
       </text>
@@ -158,7 +162,7 @@ function Subplot({
             y1={sy(pt)}
             y2={sy(pt)}
             stroke="currentColor"
-            className="text-cc-gray-200 dark:text-cc-navy-700"
+            className="text-line"
             strokeWidth={0.5}
             strokeDasharray={pt === 0 ? undefined : '2 2'}
           />
@@ -168,7 +172,7 @@ function Subplot({
             textAnchor="end"
             fontSize="9"
             fill="currentColor"
-            className="text-cc-gray-500"
+            className="text-fg-muted"
           >
             {pt.toFixed(0)}
           </text>
@@ -182,7 +186,7 @@ function Subplot({
             y1={padT}
             y2={h - padB}
             stroke="currentColor"
-            className="text-cc-gray-200 dark:text-cc-navy-700"
+            className="text-line"
             strokeWidth={0.5}
             strokeDasharray={mt === 0 ? undefined : '2 2'}
           />
@@ -192,7 +196,7 @@ function Subplot({
             textAnchor="middle"
             fontSize="9"
             fill="currentColor"
-            className="text-cc-gray-500"
+            className="text-fg-muted"
           >
             {mt.toFixed(0)}
           </text>
@@ -201,7 +205,7 @@ function Subplot({
 
       {/* Área capacidad (fill) */}
       <path
-        d={curvePath + ` L ${sx(0)} ${sy(-phiTn)} Z`}
+        d={`${curvePath} L ${sx(0)} ${sy(-phiTn)} Z`}
         fill="url(#pm-gradient)"
         fillOpacity={0.15}
       />
@@ -217,13 +221,8 @@ function Subplot({
 
       {/* Puntos clave */}
       {curve.map((pt, i) => (
-        <circle
-          key={i}
-          cx={sx(pt.m)}
-          cy={sy(pt.p)}
-          r={2.5}
-          fill="#0369a1"
-        />
+        // biome-ignore lint/suspicious/noArrayIndexKey: puntos de una curva estática, pueden repetirse
+        <circle key={i} cx={sx(pt.m)} cy={sy(pt.p)} r={2.5} fill="#0369a1" />
       ))}
 
       {/* Punto demanda */}
@@ -265,7 +264,7 @@ function Subplot({
         textAnchor="end"
         fontSize="9"
         fill="currentColor"
-        className="cc-label-mono text-cc-gray-500"
+        className="cc-label-mono text-fg-muted"
       >
         M (kN·m)
       </text>
@@ -274,7 +273,7 @@ function Subplot({
         y={padT - 5}
         fontSize="9"
         fill="currentColor"
-        className="cc-label-mono text-cc-gray-500"
+        className="cc-label-mono text-fg-muted"
       >
         P (kN)
       </text>

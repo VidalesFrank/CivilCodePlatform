@@ -293,7 +293,7 @@ export const buildings = {
       `/api/v1/buildings/${buildingId}/revisions/${revisionId}/beam-groups${q}`,
     )
   },
-  getColumnStacks: (buildingId: string, revisionId: string, xyTolM = 0.30) =>
+  getColumnStacks: (buildingId: string, revisionId: string, xyTolM = 0.3) =>
     api<ColumnStacksResponse>(
       `/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-stacks?xy_tol_m=${xyTolM}`,
     ),
@@ -442,9 +442,7 @@ export interface OverviewStats {
 export const stats = {
   overview: (projectId?: string) =>
     api<OverviewStats>(
-      projectId
-        ? `/api/v1/stats/overview?project_id=${projectId}`
-        : '/api/v1/stats/overview',
+      projectId ? `/api/v1/stats/overview?project_id=${projectId}` : '/api/v1/stats/overview',
     ),
 }
 
@@ -494,9 +492,7 @@ export interface ColumnDesign {
 
 export const columnDesigns = {
   list: (buildingId: string, revisionId: string) =>
-    api<ColumnDesign[]>(
-      `/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-designs`,
-    ),
+    api<ColumnDesign[]>(`/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-designs`),
   createByLevel: (
     buildingId: string,
     revisionId: string,
@@ -512,10 +508,10 @@ export const columnDesigns = {
     revisionId: string,
     body: { name: string; element_ids: string[]; config: Partial<ColumnDesignConfig> },
   ) =>
-    api<ColumnDesign>(
-      `/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-designs`,
-      { method: 'POST', body: JSON.stringify(body) },
-    ),
+    api<ColumnDesign>(`/api/v1/buildings/${buildingId}/revisions/${revisionId}/column-designs`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   get: (id: string) => api<ColumnDesign>(`/api/v1/column-designs/${id}`),
   dxfUrl: (id: string) => `/api/v1/column-designs/${id}/dxf`,
   pdfUrl: (id: string) => `/api/v1/column-designs/${id}/pdf`,
@@ -555,9 +551,7 @@ export interface WallDesign {
 
 export const wallDesigns = {
   list: (buildingId: string, revisionId: string) =>
-    api<WallDesign[]>(
-      `/api/v1/buildings/${buildingId}/revisions/${revisionId}/wall-designs`,
-    ),
+    api<WallDesign[]>(`/api/v1/buildings/${buildingId}/revisions/${revisionId}/wall-designs`),
   createByLevel: (
     buildingId: string,
     revisionId: string,
@@ -602,9 +596,7 @@ export interface FootingDesign {
 
 export const footingDesigns = {
   list: (buildingId: string, revisionId: string) =>
-    api<FootingDesign[]>(
-      `/api/v1/buildings/${buildingId}/revisions/${revisionId}/footing-designs`,
-    ),
+    api<FootingDesign[]>(`/api/v1/buildings/${buildingId}/revisions/${revisionId}/footing-designs`),
   createByLevel: (
     buildingId: string,
     revisionId: string,

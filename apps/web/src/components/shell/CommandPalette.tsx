@@ -61,17 +61,82 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   const items: CommandItem[] = useMemo(() => {
     const nav: CommandItem[] = [
-      { id: 'home', kind: 'nav', label: 'Inicio', hint: 'Dashboard', Icon: HomeIcon, onSelect: () => go('/dashboard'), keywords: 'inicio home dashboard' },
-      { id: 'projects', kind: 'nav', label: 'Proyectos', Icon: FolderIcon, onSelect: () => go('/projects'), keywords: 'proyectos projects' },
-      { id: 'analysis', kind: 'nav', label: 'Análisis', Icon: SparkleIcon, onSelect: () => go('/analysis'), keywords: 'analisis analysis' },
-      { id: 'beams', kind: 'nav', label: 'Vigas', Icon: BuildingIcon, onSelect: () => go('/design/beams'), keywords: 'vigas beams diseño' },
-      { id: 'columns', kind: 'nav', label: 'Columnas', Icon: BuildingIcon, onSelect: () => go('/design/columns'), keywords: 'columnas columns' },
-      { id: 'walls', kind: 'nav', label: 'Muros', Icon: BuildingIcon, onSelect: () => go('/design/walls'), keywords: 'muros walls' },
-      { id: 'profile', kind: 'nav', label: 'Perfil', Icon: SettingsIcon, onSelect: () => go('/settings/profile'), keywords: 'perfil profile ajustes settings' },
-      { id: 'org', kind: 'nav', label: 'Organización', Icon: UsersIcon, onSelect: () => go('/settings/organization'), keywords: 'organizacion organization team' },
+      {
+        id: 'home',
+        kind: 'nav',
+        label: 'Inicio',
+        hint: 'Dashboard',
+        Icon: HomeIcon,
+        onSelect: () => go('/dashboard'),
+        keywords: 'inicio home dashboard',
+      },
+      {
+        id: 'projects',
+        kind: 'nav',
+        label: 'Proyectos',
+        Icon: FolderIcon,
+        onSelect: () => go('/projects'),
+        keywords: 'proyectos projects',
+      },
+      {
+        id: 'analysis',
+        kind: 'nav',
+        label: 'Análisis',
+        Icon: SparkleIcon,
+        onSelect: () => go('/analysis'),
+        keywords: 'analisis analysis',
+      },
+      {
+        id: 'beams',
+        kind: 'nav',
+        label: 'Vigas',
+        Icon: BuildingIcon,
+        onSelect: () => go('/design/beams'),
+        keywords: 'vigas beams diseño',
+      },
+      {
+        id: 'columns',
+        kind: 'nav',
+        label: 'Columnas',
+        Icon: BuildingIcon,
+        onSelect: () => go('/design/columns'),
+        keywords: 'columnas columns',
+      },
+      {
+        id: 'walls',
+        kind: 'nav',
+        label: 'Muros',
+        Icon: BuildingIcon,
+        onSelect: () => go('/design/walls'),
+        keywords: 'muros walls',
+      },
+      {
+        id: 'profile',
+        kind: 'nav',
+        label: 'Perfil',
+        Icon: SettingsIcon,
+        onSelect: () => go('/settings/profile'),
+        keywords: 'perfil profile ajustes settings',
+      },
+      {
+        id: 'org',
+        kind: 'nav',
+        label: 'Organización',
+        Icon: UsersIcon,
+        onSelect: () => go('/settings/organization'),
+        keywords: 'organizacion organization team',
+      },
     ]
     const actions: CommandItem[] = [
-      { id: 'new-project', kind: 'action', label: 'Crear proyecto', hint: 'Nuevo', Icon: PlusIcon, onSelect: () => go('/projects?new=1'), keywords: 'crear nuevo proyecto new project' },
+      {
+        id: 'new-project',
+        kind: 'action',
+        label: 'Crear proyecto',
+        hint: 'Nuevo',
+        Icon: PlusIcon,
+        onSelect: () => go('/projects?new=1'),
+        keywords: 'crear nuevo proyecto new project',
+      },
     ]
     const proj: CommandItem[] = projectList.map((p) => ({
       id: `p-${p.id}`,
@@ -91,8 +156,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return items.filter(
       (it) =>
         it.label.toLowerCase().includes(q) ||
-        (it.hint && it.hint.toLowerCase().includes(q)) ||
-        (it.keywords && it.keywords.toLowerCase().includes(q)),
+        it.hint?.toLowerCase().includes(q) ||
+        it.keywords?.toLowerCase().includes(q),
     )
   }, [items, query])
 
@@ -177,13 +242,14 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     >
       <div
         className="cc-cmdk-panel"
+        // biome-ignore lint/a11y/useSemanticElements: overlay propio, no <dialog> modal nativo
         role="dialog"
         aria-label="Buscador global"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="relative">
           <span
-            className="absolute top-1/2 left-5 -translate-y-1/2 text-cc-gray-400"
+            className="absolute top-1/2 left-5 -translate-y-1/2 text-fg-subtle"
             aria-hidden="true"
           >
             <SearchIcon size={16} />

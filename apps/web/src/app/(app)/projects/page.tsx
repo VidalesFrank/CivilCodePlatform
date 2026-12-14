@@ -1,14 +1,6 @@
 'use client'
 
-import {
-  ApiError,
-  type OrganizationWithRole,
-  type OverviewStats,
-  type Project,
-  organizations as orgsApi,
-  projects as projectsApi,
-  stats as statsApi,
-} from '@/lib/api'
+import { Breadcrumb } from '@/components/shell/Breadcrumb'
 import {
   BuildingIcon,
   CheckIcon,
@@ -19,6 +11,23 @@ import {
   SparkleIcon,
 } from '@/components/shell/nav-icons'
 import {
+  ApiError,
+  type OrganizationWithRole,
+  type OverviewStats,
+  type Project,
+  organizations as orgsApi,
+  projects as projectsApi,
+  stats as statsApi,
+} from '@/lib/api'
+import {
+  PROJECT_PALETTES,
+  projectPalette as hashColor,
+  hashPaletteIndex,
+  paletteByIndex,
+  setPaletteOverride,
+} from '@/lib/project-colors'
+import {
+  Alert,
   Badge,
   Button,
   Dialog,
@@ -31,18 +40,16 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  EmptyState,
+  FormField,
   Input,
+  PageBody,
+  PageHeader,
   Select,
   Skeleton,
+  Textarea,
   cn,
 } from '@civilcode/ui'
-import {
-  PROJECT_PALETTES,
-  hashPaletteIndex,
-  paletteByIndex,
-  projectPalette as hashColor,
-  setPaletteOverride,
-} from '@/lib/project-colors'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useMemo, useState } from 'react'
@@ -102,6 +109,7 @@ function ProjectsPageContent() {
     }
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: carga inicial única
   useEffect(() => {
     void reload()
   }, [])
@@ -152,42 +160,22 @@ function ProjectsPageContent() {
 
   return (
     <div>
-      <section className="border-cc-gray-200 border-b bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900">
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <nav aria-label="Breadcrumb" className="cc-breadcrumb mb-3">
-            <Link href="/dashboard" className="hover:text-cc-gray-900 dark:hover:text-white">
-              Dashboard
-            </Link>
-            <span className="cc-breadcrumb-sep">/</span>
-            <span className="text-cc-gray-900 dark:text-white">Proyectos</span>
-          </nav>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="font-bold text-2xl text-cc-gray-900 sm:text-3xl tracking-tight dark:text-white">
-                Proyectos
-              </h1>
-              <p className="mt-1 text-cc-gray-500 text-sm">
-                Crea, lista y abre los proyectos estructurales de tu organización.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setModal({ kind: 'create' })}
-              className="cc-cta-primary"
-            >
-              <PlusIcon size={16} />
-              Nuevo proyecto
-            </button>
-          </div>
-        </div>
-      </section>
+      <PageHeader
+        width="xl"
+        breadcrumb={
+          <Breadcrumb items={[{ href: '/dashboard', label: 'Inicio' }, { label: 'Proyectos' }]} />
+        }
+        title="Proyectos"
+        description="Crea, lista y abre los proyectos estructurales de tu organización."
+        actions={
+          <Button onClick={() => setModal({ kind: 'create' })} leadingIcon={<PlusIcon size={16} />}>
+            Nuevo proyecto
+          </Button>
+        }
+      />
 
-      <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        {error && (
-          <div className="rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">
-            {error}
-          </div>
-        )}
+      <PageBody width="xl" className="space-y-5">
+        {error && <Alert variant="danger">{error}</Alert>}
 
         {!loading && projects.length > 0 && (
           <Toolbar
@@ -213,13 +201,26 @@ function ProjectsPageContent() {
             ))}
           </div>
         ) : projects.length === 0 ? (
-          <EmptyState onCreate={() => setModal({ kind: 'create' })} />
+          <ProjectsEmpty onCreate={() => setModal({ kind: 'create' })} />
         ) : filtered.length === 0 ? (
-          <div className="rounded-xl border border-cc-gray-200 bg-white p-10 text-center dark:border-cc-navy-700 dark:bg-cc-navy-900">
-            <p className="text-cc-gray-500 text-sm">
-              Sin resultados para esa búsqueda. Prueba otro término o limpia los filtros.
-            </p>
-          </div>
+          <EmptyState
+            size="sm"
+            icon={<SearchIcon size={20} />}
+            title="Sin resultados"
+            description="Prueba otro término o limpia los filtros."
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setQuery('')
+                  setOrgFilter('all')
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            }
+          />
         ) : view === 'grid' ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((p, i) => (
@@ -235,7 +236,7 @@ function ProjectsPageContent() {
             ))}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900">
+          <div className="overflow-hidden rounded-xl border border-line bg-surface">
             {filtered.map((p, i) => (
               <ProjectRow
                 key={p.id}
@@ -251,6 +252,7 @@ function ProjectsPageContent() {
         )}
 
         <Dialog
+          size={modal.kind === 'create' ? 'lg' : 'md'}
           open={modal.kind === 'create' || modal.kind === 'edit'}
           onOpenChange={(open) => !open && close()}
         >
@@ -273,12 +275,12 @@ function ProjectsPageContent() {
           )}
         </Dialog>
 
-        <Dialog open={modal.kind === 'delete'} onOpenChange={(open) => !open && close()}>
+        <Dialog size="sm" open={modal.kind === 'delete'} onOpenChange={(open) => !open && close()}>
           {modal.kind === 'delete' && (
             <DeleteConfirm project={modal.project} onClose={close} onDeleted={afterChange} />
           )}
         </Dialog>
-      </div>
+      </PageBody>
     </div>
   )
 }
@@ -313,7 +315,7 @@ function Toolbar({
   return (
     <div className="cc-toolbar">
       <label className="cc-toolbar-search">
-        <SearchIcon size={15} />
+        <SearchIcon size={15} aria-hidden="true" />
         <input
           type="text"
           placeholder="Buscar por nombre, código, cliente…"
@@ -326,7 +328,7 @@ function Toolbar({
             type="button"
             onClick={() => onQuery('')}
             aria-label="Limpiar búsqueda"
-            className="text-cc-gray-400 hover:text-cc-gray-700"
+            className="rounded px-1 text-fg-subtle hover:text-fg"
           >
             ×
           </button>
@@ -361,19 +363,53 @@ function Toolbar({
         <option value="activity-desc">Última actividad</option>
       </select>
 
-      <div className="cc-toolbar-group" role="group" aria-label="Vista">
+      <fieldset className="cc-toolbar-group" aria-label="Vista">
         <button
           type="button"
           className="cc-toolbar-group-btn"
           data-active={view === 'grid'}
           onClick={() => onView('grid')}
           aria-pressed={view === 'grid'}
+          aria-label="Vista en cuadrícula"
+          title="Vista en cuadrícula"
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
-            <rect x="1.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
-            <rect x="9.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
-            <rect x="1.5" y="9.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
-            <rect x="9.5" y="9.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect
+              x="1.5"
+              y="1.5"
+              width="5"
+              height="5"
+              rx="1"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <rect
+              x="9.5"
+              y="1.5"
+              width="5"
+              height="5"
+              rx="1"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <rect
+              x="1.5"
+              y="9.5"
+              width="5"
+              height="5"
+              rx="1"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <rect
+              x="9.5"
+              y="9.5"
+              width="5"
+              height="5"
+              rx="1"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
           </svg>
         </button>
         <button
@@ -382,25 +418,27 @@ function Toolbar({
           data-active={view === 'list'}
           onClick={() => onView('list')}
           aria-pressed={view === 'list'}
+          aria-label="Vista en lista"
+          title="Vista en lista"
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
-            <path stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" d="M2 4h12M2 8h12M2 12h12" />
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              d="M2 4h12M2 8h12M2 12h12"
+            />
           </svg>
         </button>
-      </div>
+      </fieldset>
 
       <span className="cc-toolbar-count">
         {filteredCount === total ? `${total} proyectos` : `${filteredCount} de ${total}`}
       </span>
 
-      <button
-        type="button"
-        onClick={onCreate}
-        className="cc-cta-primary !px-4 !py-2 !text-[13px]"
-      >
-        <PlusIcon size={14} />
+      <Button size="sm" onClick={onCreate} leadingIcon={<PlusIcon size={14} />}>
         Nuevo proyecto
-      </button>
+      </Button>
     </div>
   )
 }
@@ -446,32 +484,29 @@ function ProjectCard({
             href={`/projects/${project.id}`}
             className="min-w-0 flex-1 focus-visible:outline-none"
           >
-            <h3 className="truncate font-semibold text-cc-gray-900 text-[15px] tracking-tight dark:text-white">
+            <h3 className="truncate font-semibold text-fg text-[15px] tracking-tight">
               {project.name}
             </h3>
-            <p className="mt-0.5 truncate text-cc-gray-500 text-xs">
+            <p className="mt-0.5 truncate text-fg-muted text-xs">
               {project.client || 'Sin cliente'} · {project.location || 'Sin ubicación'}
             </p>
           </Link>
           <DropdownMenu>
             <DropdownMenuTrigger>
-              <button
-                type="button"
-                className="shrink-0 rounded p-1 text-cc-gray-400 hover:bg-cc-gray-100 hover:text-cc-gray-700 dark:hover:bg-cc-navy-800"
-                aria-label="Acciones"
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0"
+                aria-label={`Acciones de ${project.name}`}
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                  <circle cx="5" cy="12" r="1.6" />
-                  <circle cx="12" cy="12" r="1.6" />
-                  <circle cx="19" cy="12" r="1.6" />
-                </svg>
-              </button>
+                <KebabIcon />
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={onEdit}>Editar</DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={onDelete}
-                className="text-cc-danger-600 hover:bg-cc-danger-100 dark:hover:bg-cc-danger-600/10"
+                className="text-cc-danger-600 hover:bg-cc-danger-500/10 hover:text-cc-danger-600 dark:text-cc-danger-500"
               >
                 Eliminar
               </DropdownMenuItem>
@@ -480,10 +515,10 @@ function ProjectCard({
         </div>
 
         <div className="cc-project-chips">
-          <StatChip label="Edificios" value={stat?.n_buildings} dot="#22d3ee" />
-          <StatChip label="Revisiones" value={stat?.n_revisions_imported} dot="#3b82f6" />
+          <StatChip label="Edificios" value={stat?.n_buildings} dot="#00b8e0" />
+          <StatChip label="Revisiones" value={stat?.n_revisions_imported} dot="#1e6fe8" />
           <StatChip label="Análisis" value={stat?.n_analyses_completed} dot="#10b981" />
-          <StatChip label="Diseños" value={stat?.n_designs_completed} dot="#8b5cf6" />
+          <StatChip label="Diseños" value={stat?.n_designs_completed} dot="#244a8e" />
         </div>
       </div>
     </div>
@@ -519,8 +554,8 @@ function ProjectRow({
   return (
     <div
       className={cn(
-        'flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-cc-gray-50 dark:hover:bg-cc-navy-800/40',
-        !isLast && 'border-b border-cc-gray-100 dark:border-cc-navy-700',
+        'flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-2',
+        !isLast && 'border-b border-line',
       )}
     >
       <Link
@@ -537,44 +572,34 @@ function ProjectRow({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="truncate font-semibold text-cc-gray-900 text-sm dark:text-white">
-              {project.name}
-            </h3>
+            <h3 className="truncate font-semibold text-fg text-sm">{project.name}</h3>
             <Badge variant="info" className="text-[10px]">
               {project.code}
             </Badge>
           </div>
-          <p className="mt-0.5 truncate text-cc-gray-500 text-xs">
+          <p className="mt-0.5 truncate text-fg-muted text-xs">
             {project.client || 'Sin cliente'} · {project.location || 'Sin ubicación'} · {orgName}
           </p>
         </div>
       </Link>
 
       <div className="hidden items-center gap-4 text-xs sm:flex">
-        <RowStat label="Edif" value={stat?.n_buildings} />
-        <RowStat label="Rev" value={stat?.n_revisions_imported} />
-        <RowStat label="Dis" value={stat?.n_designs_completed} />
+        <RowStat label="Edificios" value={stat?.n_buildings} />
+        <RowStat label="Revisiones" value={stat?.n_revisions_imported} />
+        <RowStat label="Diseños" value={stat?.n_designs_completed} />
       </div>
 
       <DropdownMenu>
         <DropdownMenuTrigger>
-          <button
-            type="button"
-            className="rounded p-1 text-cc-gray-400 hover:bg-cc-gray-100 hover:text-cc-gray-700 dark:hover:bg-cc-navy-800"
-            aria-label="Acciones"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <circle cx="5" cy="12" r="1.6" />
-              <circle cx="12" cy="12" r="1.6" />
-              <circle cx="19" cy="12" r="1.6" />
-            </svg>
-          </button>
+          <Button variant="ghost" size="icon-sm" aria-label={`Acciones de ${project.name}`}>
+            <KebabIcon />
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={onEdit}>Editar</DropdownMenuItem>
           <DropdownMenuItem
             onSelect={onDelete}
-            className="text-cc-danger-600 hover:bg-cc-danger-100 dark:hover:bg-cc-danger-600/10"
+            className="text-cc-danger-600 hover:bg-cc-danger-500/10 hover:text-cc-danger-600 dark:text-cc-danger-500"
           >
             Eliminar
           </DropdownMenuItem>
@@ -587,33 +612,34 @@ function ProjectRow({
 function RowStat({ label, value }: { label: string; value?: number }) {
   return (
     <div className="flex items-baseline gap-1.5">
-      <span className="font-mono font-bold text-cc-gray-900 dark:text-white">{value ?? '—'}</span>
-      <span className="text-cc-gray-400">{label}</span>
+      <span className="font-mono font-bold text-fg">{value ?? '—'}</span>
+      <span className="text-fg-subtle">{label}</span>
     </div>
   )
 }
 
-function EmptyState({ onCreate }: { onCreate: () => void }) {
+function KebabIcon() {
   return (
-    <button
-      type="button"
-      onClick={onCreate}
-      className="cc-empty block w-full cursor-pointer transition-all hover:border-cc-cyan-500/60 hover:bg-cc-cyan-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500"
-    >
-      <span className="cc-empty-icon">
-        <PlusIcon size={26} />
-      </span>
-      <h3 className="font-bold text-cc-gray-900 text-xl tracking-tight dark:text-white">
-        Crea tu primer proyecto
-      </h3>
-      <p className="mx-auto mt-2 max-w-md text-cc-gray-500 text-sm">
-        Un proyecto agrupa edificios, revisiones ETABS, análisis y diseños. Toma menos de un minuto.
-      </p>
-      <span className="mt-6 inline-flex items-center gap-2 font-medium text-cc-cyan-600 text-sm dark:text-cc-cyan-400">
-        <SparkleIcon size={14} />
-        Comenzar ahora
-      </span>
-    </button>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="19" cy="12" r="1.6" />
+    </svg>
+  )
+}
+
+function ProjectsEmpty({ onCreate }: { onCreate: () => void }) {
+  return (
+    <EmptyState
+      icon={<PlusIcon size={24} />}
+      title="Crea tu primer proyecto"
+      description="Un proyecto agrupa edificios, revisiones ETABS, análisis y diseños. Toma menos de un minuto."
+      action={
+        <Button onClick={onCreate} leadingIcon={<SparkleIcon size={14} />}>
+          Comenzar ahora
+        </Button>
+      }
+    />
   )
 }
 
@@ -702,17 +728,15 @@ function ProjectCreateWizard({
   const org = organizations.find((o) => o.id === orgId)
 
   const canContinue =
-    step === 1
-      ? code.trim().length > 0 && name.trim().length > 0 && orgId.length > 0
-      : true
+    step === 1 ? code.trim().length > 0 && name.trim().length > 0 && orgId.length > 0 : true
 
   function goNext() {
     setError(null)
-    if (step < 3) setStep((s) => ((s + 1) as WizardStep))
+    if (step < 3) setStep((s) => (s + 1) as WizardStep)
   }
   function goBack() {
     setError(null)
-    if (step > 1) setStep((s) => ((s - 1) as WizardStep))
+    if (step > 1) setStep((s) => (s - 1) as WizardStep)
   }
   async function create() {
     setLoading(true)
@@ -745,18 +769,16 @@ function ProjectCreateWizard({
     }
   }
 
-  const stepDef = STEPS.find((s) => s.n === step)!
+  const stepDef = STEPS.find((s) => s.n === step) ?? STEPS[0]
 
   return (
-    <form onSubmit={handleSubmit} className="w-[94vw] max-w-[42rem]">
-      <DialogContent className="!p-0">
+    <form onSubmit={handleSubmit} className="w-full">
+      <DialogContent className="p-0">
         <div className="px-6 pt-6 pb-4">
           <div className="mb-4">
             <p className="cc-label-mono text-[10px]">Nuevo proyecto</p>
-            <h2 className="mt-1 font-bold text-cc-gray-900 text-xl tracking-tight dark:text-white">
-              {stepDef.title}
-            </h2>
-            <p className="mt-1 text-cc-gray-500 text-sm">{stepDef.subtitle}</p>
+            <h2 className="mt-1 font-bold text-fg text-xl tracking-tight">{stepDef.title}</h2>
+            <p className="mt-1 text-fg-muted text-sm">{stepDef.subtitle}</p>
           </div>
 
           <WizardProgress step={step} onJump={(s) => s < step && setStep(s)} />
@@ -815,19 +837,19 @@ function ProjectCreateWizard({
           )}
 
           {error && (
-            <p className="mt-4 rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">
+            <Alert variant="danger" className="mt-4">
               {error}
-            </p>
+            </Alert>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-cc-gray-200 border-t bg-cc-gray-50 px-6 py-4 dark:border-cc-navy-700 dark:bg-cc-navy-800/40">
-          <div className="flex items-center gap-2 text-cc-gray-500 text-xs">
+        <div className="flex items-center justify-between gap-2 border-line border-t bg-surface-2 px-6 py-4">
+          <div className="flex items-center gap-2 text-fg-muted text-xs">
             <span className="cc-kbd">esc</span>
             <span>cerrar</span>
             {canContinue && step < 3 && (
               <>
-                <span className="mx-2 text-cc-gray-300">·</span>
+                <span className="mx-2 text-fg-subtle">·</span>
                 <span className="cc-kbd">⏎</span>
                 <span>continuar</span>
               </>
@@ -844,9 +866,14 @@ function ProjectCreateWizard({
               </Button>
             )}
             {step < 3 ? (
-              <button type="submit" disabled={!canContinue} className="cc-cta-blue">
-                Continuar <ChevronRightIcon size={14} />
-              </button>
+              <Button
+                type="submit"
+                variant="secondary"
+                disabled={!canContinue}
+                trailingIcon={<ChevronRightIcon size={14} />}
+              >
+                Continuar
+              </Button>
             ) : (
               <Button type="submit" loading={loading}>
                 <SparkleIcon size={14} /> Crear proyecto
@@ -935,9 +962,7 @@ function PreviewCard({
         </div>
       </div>
       <div className="cc-wizard-preview-code mt-4">{code || '—'}</div>
-      <div className="cc-wizard-preview-name truncate">
-        {name || 'Nombre del proyecto'}
-      </div>
+      <div className="cc-wizard-preview-name truncate">{name || 'Nombre del proyecto'}</div>
       <div className="cc-wizard-preview-meta truncate">
         {client || 'Sin cliente'} · {location || 'Sin ubicación'}
       </div>
@@ -965,33 +990,20 @@ function Step1Essentials({
   return (
     <div className="space-y-4 cc-fade-up">
       {organizations.length > 1 && (
-        <div>
-          <label htmlFor="org" className="cc-field-label">
-            Organización
-          </label>
-          <Select
-            id="org"
-            value={orgId}
-            onChange={(e) => setOrgId(e.target.value)}
-            required
-          >
+        <FormField id="org" label="Organización" required>
+          <Select value={orgId} onChange={(e) => setOrgId(e.target.value)}>
             {organizations.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
               </option>
             ))}
           </Select>
-        </div>
+        </FormField>
       )}
 
       <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
-        <div>
-          <label htmlFor="code" className="cc-field-label">
-            Código
-          </label>
+        <FormField id="code" label="Código" required hint="Corto y único (máx. 12).">
           <Input
-            id="code"
-            required
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             placeholder="VT-01"
@@ -999,21 +1011,15 @@ function Step1Essentials({
             autoFocus
             className="font-mono text-base tracking-wider"
           />
-          <p className="cc-field-hint">Corto. Mono. Único.</p>
-        </div>
-        <div>
-          <label htmlFor="name" className="cc-field-label">
-            Nombre del proyecto
-          </label>
-          <Input
-            id="name"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Torre Vita"
-          />
-          <p className="cc-field-hint">Cómo lo conoces y lo buscarás.</p>
-        </div>
+        </FormField>
+        <FormField
+          id="name"
+          label="Nombre del proyecto"
+          required
+          hint="Cómo lo conoces y lo buscarás."
+        >
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Torre Vita" />
+        </FormField>
       </div>
 
       <div className="cc-wizard-tip">
@@ -1021,8 +1027,8 @@ function Step1Essentials({
           <SparkleIcon size={13} />
         </span>
         <span>
-          El código aparece en portadas de memorias y en el buscador <span className="cc-kbd">⌘K</span>.
-          Mantenlo corto (3–6 caracteres).
+          El código aparece en portadas de memorias y en el buscador{' '}
+          <span className="cc-kbd">Ctrl K</span>. Mantenlo corto (3–6 caracteres).
         </span>
       </div>
     </div>
@@ -1047,46 +1053,34 @@ function Step2Context({
   return (
     <div className="space-y-4 cc-fade-up">
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="client" className="cc-field-label">
-            Cliente
-          </label>
+        <FormField id="client" label="Cliente">
           <Input
-            id="client"
             value={client}
             onChange={(e) => setClient(e.target.value)}
             placeholder="Constructora XYZ S.A.S."
           />
-        </div>
-        <div>
-          <label htmlFor="location" className="cc-field-label">
-            Ubicación
-          </label>
+        </FormField>
+        <FormField id="location" label="Ubicación">
           <Input
-            id="location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
             placeholder="Medellín, Antioquia"
           />
-        </div>
+        </FormField>
       </div>
 
-      <div>
-        <label htmlFor="description" className="cc-field-label">
-          Descripción
-        </label>
-        <textarea
-          id="description"
+      <FormField
+        id="description"
+        label="Descripción"
+        hint="Opcional. Aparece en la portada del proyecto y en memorias técnicas."
+      >
+        <Textarea
           rows={4}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Torre residencial de 12 pisos en zona de amenaza sísmica alta (Aa=0.25g). Sistema DMO en concreto reforzado."
-          className="flex w-full rounded-md border border-cc-gray-200 bg-white px-3 py-2 text-cc-gray-900 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-blue-500 focus-visible:ring-offset-1 dark:border-cc-navy-700 dark:bg-cc-navy-900 dark:text-white"
         />
-        <p className="cc-field-hint">
-          Opcional. Aparece en la portada del proyecto y en memorias técnicas.
-        </p>
-      </div>
+      </FormField>
 
       <div className="cc-wizard-tip">
         <span className="cc-wizard-tip-icon">
@@ -1121,26 +1115,25 @@ function Step3Identity({
     <div className="space-y-4 cc-fade-up">
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <label className="cc-field-label !mb-0">Color de portada</label>
+          <p id="palette-label" className="font-medium text-fg-secondary text-sm">
+            Color de portada
+          </p>
           {activeIdx !== autoIdx && (
-            <button
-              type="button"
-              onClick={() => onPickPalette(null)}
-              className="font-medium text-cc-cyan-600 text-xs hover:underline dark:text-cc-cyan-400"
-            >
+            <Button variant="link" size="xs" onClick={() => onPickPalette(null)}>
               Auto por código
-            </button>
+            </Button>
           )}
         </div>
-        <div className="cc-palette-grid">
+        <fieldset className="cc-palette-grid" aria-labelledby="palette-label">
           {PROJECT_PALETTES.map((p, i) => {
             const selected = i === activeIdx
             return (
               <button
-                key={i}
+                key={`${p.c1}-${p.c2}`}
                 type="button"
                 className="cc-palette-swatch"
                 data-selected={selected}
+                aria-pressed={selected}
                 onClick={() => onPickPalette(i)}
                 aria-label={`Paleta ${i + 1}`}
                 style={{
@@ -1159,8 +1152,8 @@ function Step3Identity({
               </button>
             )
           })}
-        </div>
-        <p className="cc-field-hint">
+        </fieldset>
+        <p className="mt-1.5 text-fg-muted text-xs">
           {activeIdx === autoIdx
             ? 'Elegida automáticamente por el código. Puedes personalizarla.'
             : 'Personalizada. Se guarda en este navegador.'}
@@ -1168,7 +1161,7 @@ function Step3Identity({
       </div>
 
       <div>
-        <p className="cc-field-label">Resumen</p>
+        <p className="mb-1.5 font-medium text-fg-secondary text-sm">Resumen</p>
         <div className="cc-wizard-summary">
           <span className="cc-wizard-summary-label">Código</span>
           <span className="cc-wizard-summary-value font-mono">{code || '—'}</span>
@@ -1231,7 +1224,7 @@ function ProjectEditForm({
   const orgName = organizations.find((o) => o.id === project.organization_id)?.name
 
   return (
-    <form onSubmit={onSubmit} className="w-[92vw] max-w-[32rem]">
+    <form onSubmit={onSubmit} className="w-full">
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Editar proyecto</DialogTitle>
@@ -1242,58 +1235,39 @@ function ProjectEditForm({
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-[120px_1fr] gap-3">
-            <div>
-              <label htmlFor="code" className="cc-field-label">
-                Código
-              </label>
+            <FormField id="edit-code" label="Código" required>
               <Input
-                id="code"
-                required
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
                 className="font-mono"
                 maxLength={12}
               />
-            </div>
-            <div>
-              <label htmlFor="name" className="cc-field-label">
-                Nombre
-              </label>
-              <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
-            </div>
+            </FormField>
+            <FormField id="edit-name" label="Nombre" required>
+              <Input value={name} onChange={(e) => setName(e.target.value)} />
+            </FormField>
           </div>
-          <div>
-            <label htmlFor="client" className="cc-field-label">
-              Cliente
-            </label>
-            <Input id="client" value={client} onChange={(e) => setClient(e.target.value)} />
-          </div>
-          <div>
-            <label htmlFor="location" className="cc-field-label">
-              Ubicación
-            </label>
-            <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} />
-          </div>
-          <div>
-            <label htmlFor="description" className="cc-field-label">
-              Descripción
-            </label>
-            <textarea
-              id="description"
+          <FormField id="edit-client" label="Cliente">
+            <Input value={client} onChange={(e) => setClient(e.target.value)} />
+          </FormField>
+          <FormField id="edit-location" label="Ubicación">
+            <Input value={location} onChange={(e) => setLocation(e.target.value)} />
+          </FormField>
+          <FormField id="edit-description" label="Descripción">
+            <Textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="flex w-full rounded-md border border-cc-gray-200 bg-white px-3 py-2 text-cc-gray-900 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-blue-500 focus-visible:ring-offset-1 dark:border-cc-navy-700 dark:bg-cc-navy-900 dark:text-white"
             />
-          </div>
+          </FormField>
         </div>
         {error && (
-          <p className="mt-3 rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">
+          <Alert variant="danger" className="mt-4">
             {error}
-          </p>
+          </Alert>
         )}
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={loading}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
             Cancelar
           </Button>
           <Button type="submit" loading={loading}>
@@ -1330,7 +1304,7 @@ function DeleteConfirm({
   }
 
   return (
-    <div className="w-[90vw] max-w-[24rem]">
+    <div className="w-full">
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Eliminar proyecto</DialogTitle>
@@ -1340,12 +1314,12 @@ function DeleteConfirm({
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <p className="mt-3 rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">
+          <Alert variant="danger" className="mt-4">
             {error}
-          </p>
+          </Alert>
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={loading}>
+          <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancelar
           </Button>
           <Button variant="danger" onClick={onConfirm} loading={loading}>

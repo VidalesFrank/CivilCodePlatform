@@ -33,7 +33,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-cc-gray-50 dark:bg-cc-navy-950">
+    <div className="flex h-screen flex-col bg-surface-2">
       <TopBar
         onMenuClick={() => setSidebarOpen(true)}
         onSidebarToggle={toggleCollapsed}

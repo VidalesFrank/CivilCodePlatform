@@ -2,24 +2,21 @@ import * as React from 'react'
 import { cn } from '../lib/cn'
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** Si true, agrega hover lift + shadow más pronunciada. */
+  /** Si true, agrega hover lift + borde de acento (tarjetas clicables). */
   interactive?: boolean
 }
 
 export const Card = React.forwardRef<HTMLDivElement, CardProps>(
-  ({ className, interactive = false, style, ...props }, ref) => (
+  ({ className, interactive = false, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
-        'relative rounded-xl border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900',
-        // Shadow suave estilo PerformanceLabs
-        '[box-shadow:0_1px_3px_rgba(15,23,42,0.04),0_2px_12px_-6px_rgba(15,23,42,0.06)]',
-        'transition-all duration-200',
+        'relative rounded-xl border border-line bg-surface text-fg',
+        'shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none',
         interactive &&
-          'hover:-translate-y-1 hover:border-cc-cyan-400/60 hover:[box-shadow:0_20px_40px_-24px_rgba(34,211,238,0.35),0_4px_12px_-6px_rgba(15,23,42,0.08)]',
+          'transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-cc-cyan-500/50 hover:shadow-[0_16px_32px_-20px_rgba(0,184,224,0.45)]',
         className,
       )}
-      style={style}
       {...props}
     />
   ),
@@ -28,7 +25,7 @@ Card.displayName = 'Card'
 
 export const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('flex flex-col space-y-1.5 p-5', className)} {...props} />
+    <div ref={ref} className={cn('flex flex-col gap-1 p-5', className)} {...props} />
   ),
 )
 CardHeader.displayName = 'CardHeader'
@@ -39,10 +36,7 @@ export const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h3
     ref={ref}
-    className={cn(
-      'font-semibold text-base leading-tight tracking-tight text-cc-gray-900 dark:text-white',
-      className,
-    )}
+    className={cn('font-semibold text-base text-fg leading-tight tracking-tight', className)}
     {...props}
   />
 ))
@@ -52,11 +46,7 @@ export const CardDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => (
-  <p
-    ref={ref}
-    className={cn('text-sm text-cc-gray-500 dark:text-cc-gray-400', className)}
-    {...props}
-  />
+  <p ref={ref} className={cn('text-fg-muted text-sm', className)} {...props} />
 ))
 CardDescription.displayName = 'CardDescription'
 
@@ -69,7 +59,11 @@ CardContent.displayName = 'CardContent'
 
 export const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('flex items-center p-5 pt-0', className)} {...props} />
+    <div
+      ref={ref}
+      className={cn('flex items-center gap-2 border-line border-t px-5 py-3', className)}
+      {...props}
+    />
   ),
 )
 CardFooter.displayName = 'CardFooter'

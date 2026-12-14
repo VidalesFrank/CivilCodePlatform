@@ -40,10 +40,10 @@ export function ColumnPlanView({
   }, [])
 
   const bbox = useMemo(() => {
-    let xMin = Infinity
-    let xMax = -Infinity
-    let yMin = Infinity
-    let yMax = -Infinity
+    let xMin = Number.POSITIVE_INFINITY
+    let xMax = Number.NEGATIVE_INFINITY
+    let yMin = Number.POSITIVE_INFINITY
+    let yMax = Number.NEGATIVE_INFINITY
     for (const st of stacks) {
       xMin = Math.min(xMin, st.xy[0])
       xMax = Math.max(xMax, st.xy[0])
@@ -80,7 +80,7 @@ export function ColumnPlanView({
       ids.push(st.id)
       tooltips.push(
         `<b>${st.id}</b><br>${st.n_stories} pisos · H = ${st.total_height_m.toFixed(2)} m<br>` +
-        `${sel ? '✓ seleccionada' : 'click para seleccionar'}`,
+          `${sel ? '✓ seleccionada' : 'click para seleccionar'}`,
       )
     }
     traces.push({
@@ -185,12 +185,9 @@ export function ColumnPlanView({
   }, [plotlyReady, stacks, selectedIds, hoveredId, bbox, onToggle])
 
   return (
-    <div
-      className="relative rounded-md border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900"
-      style={{ height }}
-    >
+    <div className="relative rounded-md border border-line bg-surface" style={{ height }}>
       {!plotlyReady && (
-        <div className="absolute inset-0 flex items-center justify-center text-sm text-cc-gray-500">
+        <div className="absolute inset-0 flex items-center justify-center text-sm text-fg-muted">
           Cargando vista en planta…
         </div>
       )}

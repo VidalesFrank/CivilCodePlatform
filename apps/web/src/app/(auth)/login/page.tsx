@@ -1,92 +1,101 @@
 'use client'
 
-import { ApiError, auth } from '@/lib/api'
-import { Button, Card, CardContent, Input, Label } from '@civilcode/ui'
+import { PasswordInput } from '@/components/auth/PasswordInput'
+import { EMAIL_RE, authErrorMessage, safeNext } from '@/components/auth/auth-errors'
+import { auth } from '@/lib/api'
+import { Alert, Button, Card, FormField, Input } from '@civilcode/ui'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { type FormEvent, useState } from 'react'
+
+type Field = 'email' | 'password'
+
+function validate(values: Record<Field, string>): Partial<Record<Field, string>> {
+  const errors: Partial<Record<Field, string>> = {}
+  if (!values.email.trim()) errors.email = 'Escribe tu correo.'
+  else if (!EMAIL_RE.test(values.email.trim()))
+    errors.email = 'El correo no tiene un formato válido.'
+  if (!values.password) errors.password = 'Escribe tu contraseña.'
+  return errors
+}
 
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
+  const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function onSubmit(e: React.FormEvent) {
+  const errors = validate({ email, password })
+  const show = (f: Field) => (submitted || touched[f] ? errors[f] : undefined)
+
+  async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    setSubmitted(true)
     setError(null)
+    if (Object.keys(errors).length > 0) return
     setLoading(true)
     try {
-      await auth.login({ email, password })
-      router.push('/dashboard')
+      await auth.login({ email: email.trim(), password })
+      const next = safeNext(new URLSearchParams(window.location.search).get('next'))
+      router.push(next)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Error de red')
-    } finally {
+      setError(authErrorMessage(err, 'login'))
       setLoading(false)
     }
   }
 
   return (
     <div className="cc-fade-up">
-      <div className="mb-6">
-        <h1 className="font-bold text-2xl text-cc-gray-900 tracking-tight dark:text-white">
-          Bienvenido de vuelta
-        </h1>
-        <p className="mt-1 text-cc-gray-500 text-sm">
-          Inicia sesión para continuar con tus diseños.
+      <div className="mb-6 text-center lg:text-left">
+        <h1 className="font-bold text-2xl text-fg tracking-tight">Inicia sesión</h1>
+        <p className="mt-1.5 text-fg-muted text-sm">
+          Bienvenido de vuelta. Ingresa para continuar con tus proyectos.
         </p>
       </div>
 
-      <Card>
-        <CardContent className="pt-6">
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="cc-label-mono">
-                Correo
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="tu@correo.com"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password" className="cc-label-mono">
-                Contraseña
-              </Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            {error && (
-              <p className="rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm dark:bg-cc-danger-500/20 dark:text-cc-danger-500">
-                {error}
-              </p>
-            )}
-            <Button type="submit" loading={loading} className="w-full">
-              Entrar
-            </Button>
-          </form>
-        </CardContent>
+      <Card className="p-6 sm:p-7">
+        <form onSubmit={onSubmit} noValidate className="space-y-5">
+          {error && <Alert variant="danger">{error}</Alert>}
+
+          <FormField id="email" label="Correo electrónico" error={show('email')} required>
+            <Input
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              autoFocus
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+              placeholder="nombre@empresa.com"
+            />
+          </FormField>
+
+          <FormField id="password" label="Contraseña" error={show('password')} required>
+            <PasswordInput
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+              placeholder="••••••••"
+            />
+          </FormField>
+
+          <Button type="submit" size="lg" loading={loading} className="w-full">
+            {loading ? 'Ingresando…' : 'Ingresar'}
+          </Button>
+        </form>
       </Card>
 
-      <p className="mt-6 text-center text-cc-gray-500 text-sm">
-        ¿Sin cuenta?{' '}
+      <p className="mt-6 text-center text-fg-muted text-sm">
+        ¿Aún no tienes cuenta?{' '}
         <Link
           href="/register"
-          className="font-medium text-cc-cyan-600 hover:underline dark:text-cc-cyan-400"
+          className="rounded-sm font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500"
         >
-          Crea una ahora →
+          Crea una gratis
         </Link>
       </p>
     </div>

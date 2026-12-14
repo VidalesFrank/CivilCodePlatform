@@ -8,13 +8,17 @@ export interface BreadcrumbItem {
   label: string
 }
 
-/** Breadcrumb mono/uppercase estilo PerformanceLabs. */
+/** Migas de pan estándar (mono/mayúsculas). La raíz de la app es "Inicio". */
 export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
   return (
     <nav aria-label="Breadcrumb" className="cc-breadcrumb">
       {items.map((item, i) => (
         <Fragment key={`${item.label}-${i}`}>
-          {i > 0 && <span className="cc-breadcrumb-sep" aria-hidden>/</span>}
+          {i > 0 && (
+            <span className="cc-breadcrumb-sep" aria-hidden="true">
+              /
+            </span>
+          )}
           {item.href && i < items.length - 1 ? (
             <Link
               href={item.href}
@@ -23,9 +27,7 @@ export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
               {item.label}
             </Link>
           ) : (
-            <span className={i === items.length - 1 ? 'text-cc-gray-900 dark:text-white' : ''}>
-              {item.label}
-            </span>
+            <span className={i === items.length - 1 ? 'text-fg' : ''}>{item.label}</span>
           )}
         </Fragment>
       ))}

@@ -1,38 +1,53 @@
 'use client'
 
+import { PlusIcon, UsersIcon } from '@/components/shell/nav-icons'
 import {
   ApiError,
   type Member,
   type OrganizationWithRole,
   organizations as orgsApi,
 } from '@/lib/api'
-import { PlusIcon, UsersIcon } from '@/components/shell/nav-icons'
 import {
+  Alert,
   Avatar,
   AvatarFallback,
   Badge,
   Button,
+  EmptyState,
   Skeleton,
   cn,
 } from '@civilcode/ui'
+
+const ROLE_LABEL: Record<string, string> = {
+  owner: 'Propietario',
+  admin: 'Administrador',
+  member: 'Miembro',
+  editor: 'Editor',
+  viewer: 'Lector',
+}
+const roleLabel = (r: string) => ROLE_LABEL[r] ?? r
 import { useEffect, useState } from 'react'
 
 function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('') || '??'
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('') || '??'
+  )
 }
 
 function orgBadge(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('') || 'CC'
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('') || 'CC'
+  )
 }
 
 export default function OrganizationSettingsPage() {
@@ -50,7 +65,9 @@ export default function OrganizationSettingsPage() {
         setOrgs(list)
         if (list.length > 0) setSelected(list[0])
       })
-      .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Error de red'))
+      .catch((err: unknown) =>
+        setError(err instanceof ApiError ? err.message : 'No pudimos cargar tus organizaciones.'),
+      )
       .finally(() => setLoading(false))
   }, [])
 
@@ -61,7 +78,9 @@ export default function OrganizationSettingsPage() {
     orgsApi
       .members(selected.id)
       .then(setMembers)
-      .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'Error de red'))
+      .catch((err: unknown) =>
+        setError(err instanceof ApiError ? err.message : 'No pudimos cargar los miembros.'),
+      )
       .finally(() => setMembersLoading(false))
   }, [selected])
 
@@ -75,7 +94,7 @@ export default function OrganizationSettingsPage() {
   }
 
   if (error) {
-    return <p className="text-cc-danger-600 text-sm">{error}</p>
+    return <Alert variant="danger">{error}</Alert>
   }
 
   return (
@@ -91,20 +110,19 @@ export default function OrganizationSettingsPage() {
               key={o.id}
               type="button"
               onClick={() => setSelected(o)}
+              aria-pressed={selected?.id === o.id}
               className={cn(
-                'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all',
+                'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
                 selected?.id === o.id
-                  ? 'border-cc-cyan-500/50 bg-cc-cyan-500/10 shadow-[0_0_0_1px_var(--tech-cyan)]'
-                  : 'border-cc-gray-200 bg-white hover:border-cc-gray-300 hover:bg-cc-gray-50 dark:border-cc-navy-700 dark:bg-cc-navy-900 dark:hover:bg-cc-navy-800',
+                  ? 'border-cc-cyan-500 bg-cc-cyan-500/10 ring-1 ring-cc-cyan-500'
+                  : 'border-line bg-surface hover:border-line-strong hover:bg-surface-2',
               )}
             >
               <span className="cc-org-avatar">{orgBadge(o.name)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold text-cc-gray-900 text-sm dark:text-white">
-                  {o.name}
-                </span>
-                <span className="block truncate text-cc-gray-500 text-xs">
-                  {o.is_personal ? 'Personal' : `Compartida · ${o.role}`}
+                <span className="block truncate font-semibold text-fg text-sm">{o.name}</span>
+                <span className="block truncate text-fg-muted text-xs">
+                  {o.is_personal ? 'Personal' : `Compartida · ${roleLabel(o.role)}`}
                 </span>
               </span>
             </button>
@@ -112,9 +130,9 @@ export default function OrganizationSettingsPage() {
           <button
             type="button"
             disabled
-            className="flex items-center gap-3 rounded-lg border border-cc-gray-200 border-dashed bg-cc-gray-50/50 px-3 py-2.5 text-cc-gray-400 opacity-80 dark:border-cc-navy-700 dark:bg-cc-navy-800/30"
+            className="flex items-center gap-3 rounded-lg border border-line-strong border-dashed bg-surface-2/60 px-3 py-2.5 text-fg-subtle disabled:cursor-not-allowed"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-cc-gray-200 dark:bg-cc-navy-700">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-line">
               <PlusIcon size={14} />
             </span>
             <span className="text-sm">Nueva organización (pronto)</span>
@@ -129,17 +147,15 @@ export default function OrganizationSettingsPage() {
               <div className="flex items-center gap-3">
                 <span className="cc-org-avatar h-10 w-10 text-sm">{orgBadge(selected.name)}</span>
                 <div>
-                  <h2 className="font-semibold text-cc-gray-900 text-base dark:text-white">
-                    {selected.name}
-                  </h2>
-                  <p className="mt-0.5 text-cc-gray-500 text-xs">
+                  <h2 className="font-semibold text-fg text-base">{selected.name}</h2>
+                  <p className="mt-0.5 text-fg-muted text-xs">
                     slug: <code className="font-mono text-[11px]">{selected.slug}</code> ·{' '}
                     {selected.is_personal ? 'Personal' : 'Compartida'}
                   </p>
                 </div>
               </div>
               <Badge variant={selected.role === 'owner' ? 'success' : 'info'}>
-                Tu rol: {selected.role}
+                Tu rol: {roleLabel(selected.role)}
               </Badge>
             </div>
           </div>
@@ -152,8 +168,7 @@ export default function OrganizationSettingsPage() {
               </h3>
               <div className="flex items-center gap-2">
                 <span className="cc-label-mono text-[10px]">{members.length}</span>
-                <Button variant="outline" size="sm" disabled>
-                  <PlusIcon size={13} />
+                <Button variant="outline" size="sm" disabled leadingIcon={<PlusIcon />}>
                   Invitar (pronto)
                 </Button>
               </div>
@@ -165,23 +180,26 @@ export default function OrganizationSettingsPage() {
                 ))}
               </div>
             ) : members.length === 0 ? (
-              <p className="py-6 text-center text-cc-gray-500 text-sm">
-                Esta organización no tiene miembros activos.
-              </p>
+              <EmptyState
+                size="sm"
+                icon={<UsersIcon />}
+                title="Sin miembros activos"
+                description="Cuando invites a tu equipo, aparecerá aquí."
+              />
             ) : (
-              <ul className="divide-y divide-cc-gray-100 dark:divide-cc-navy-800">
+              <ul className="divide-y divide-line">
                 {members.map((m) => (
                   <li key={m.id} className="flex items-center gap-3 py-3">
                     <Avatar>
                       <AvatarFallback>{initialsOf(m.full_name)}</AvatarFallback>
                     </Avatar>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-cc-gray-900 text-sm dark:text-white">
-                        {m.full_name}
-                      </p>
-                      <p className="truncate text-cc-gray-500 text-xs">{m.email}</p>
+                      <p className="truncate font-medium text-fg text-sm">{m.full_name}</p>
+                      <p className="truncate text-fg-muted text-xs">{m.email}</p>
                     </div>
-                    <Badge variant={m.role === 'owner' ? 'success' : 'info'}>{m.role}</Badge>
+                    <Badge variant={m.role === 'owner' ? 'success' : 'info'}>
+                      {roleLabel(m.role)}
+                    </Badge>
                   </li>
                 ))}
               </ul>

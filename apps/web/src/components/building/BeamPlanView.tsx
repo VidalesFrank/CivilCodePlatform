@@ -42,10 +42,10 @@ export function BeamPlanView({
   }, [])
 
   const bbox = useMemo(() => {
-    let xMin = Infinity
-    let xMax = -Infinity
-    let yMin = Infinity
-    let yMax = -Infinity
+    let xMin = Number.POSITIVE_INFINITY
+    let xMax = Number.NEGATIVE_INFINITY
+    let yMin = Number.POSITIVE_INFINITY
+    let yMax = Number.NEGATIVE_INFINITY
     for (const g of groups) {
       for (const sp of g.spans) {
         xMin = Math.min(xMin, sp.ni[0], sp.nj[0])
@@ -66,9 +66,7 @@ export function BeamPlanView({
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const traces: any[] = []
-    const visibleGroups = onlyShowSelected
-      ? groups.filter((g) => selectedIds.has(g.id))
-      : groups
+    const visibleGroups = onlyShowSelected ? groups.filter((g) => selectedIds.has(g.id)) : groups
 
     // Traza una línea por grupo (uniendo todos sus spans) para click/hover
     for (const g of visibleGroups) {
@@ -83,7 +81,10 @@ export function BeamPlanView({
         // Orientación: considera flipped para dibujar en el sentido del grupo
         const start = sp.flipped ? sp.nj : sp.ni
         const end = sp.flipped ? sp.ni : sp.nj
-        if (i === 0) xs.push(start[0]), ys.push(start[1])
+        if (i === 0) {
+          xs.push(start[0])
+          ys.push(start[1])
+        }
         xs.push(end[0])
         ys.push(end[1])
       }
@@ -98,11 +99,7 @@ export function BeamPlanView({
         line: { color, width },
         marker: { size: sel ? 6 : 4, color, line: { color: '#ffffff', width: 1 } },
         customdata: Array(xs.length).fill(g.id),
-        hovertemplate:
-          `<b>${g.id}</b><br>` +
-          `${g.n_spans} tramos · ${g.total_length_m.toFixed(2)} m<br>` +
-          `${sel ? '✓ seleccionada' : 'click para seleccionar'}` +
-          '<extra></extra>',
+        hovertemplate: `<b>${g.id}</b><br>${g.n_spans} tramos · ${g.total_length_m.toFixed(2)} m<br>${sel ? '✓ seleccionada' : 'click para seleccionar'}<extra></extra>`,
         showlegend: false,
       })
     }
@@ -128,7 +125,12 @@ export function BeamPlanView({
           mode: 'markers',
           x: sx,
           y: sy,
-          marker: { size: 8, symbol: 'square', color: '#f59e0b', line: { color: '#ffffff', width: 1 } },
+          marker: {
+            size: 8,
+            symbol: 'square',
+            color: '#f59e0b',
+            line: { color: '#ffffff', width: 1 },
+          },
           hoverinfo: 'skip',
           showlegend: false,
         })
@@ -226,12 +228,9 @@ export function BeamPlanView({
   }, [plotlyReady, groups, selectedIds, hoveredId, onlyShowSelected, bbox, onToggle])
 
   return (
-    <div
-      className="relative rounded-md border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900"
-      style={{ height }}
-    >
+    <div className="relative rounded-md border border-line bg-surface" style={{ height }}>
       {!plotlyReady && (
-        <div className="absolute inset-0 flex items-center justify-center text-sm text-cc-gray-500">
+        <div className="absolute inset-0 flex items-center justify-center text-sm text-fg-muted">
           Cargando vista en planta…
         </div>
       )}

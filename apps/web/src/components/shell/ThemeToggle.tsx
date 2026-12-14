@@ -6,8 +6,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@civilcode/ui'
-import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from './nav-icons'
 import { type ThemeMode, useTheme } from './ThemeProvider'
+import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from './nav-icons'
 
 const OPTIONS: { value: ThemeMode; label: string; Icon: typeof SunIcon }[] = [
   { value: 'light', label: 'Claro', Icon: SunIcon },

@@ -38,7 +38,9 @@ export function setPaletteOverride(projectId: string, paletteIndex: number): voi
 }
 
 export function paletteByIndex(i: number): ProjectPalette {
-  return PROJECT_PALETTES[((i % PROJECT_PALETTES.length) + PROJECT_PALETTES.length) % PROJECT_PALETTES.length]
+  return PROJECT_PALETTES[
+    ((i % PROJECT_PALETTES.length) + PROJECT_PALETTES.length) % PROJECT_PALETTES.length
+  ]
 }
 
 export function hashPaletteIndex(input: string): number {

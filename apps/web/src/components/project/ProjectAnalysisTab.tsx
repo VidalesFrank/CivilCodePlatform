@@ -8,7 +8,7 @@ import {
   type BuildingRevision,
   buildings as buildingsApi,
 } from '@/lib/api'
-import { Badge, Skeleton } from '@civilcode/ui'
+import { Alert, Badge, EmptyState, Skeleton } from '@civilcode/ui'
 import { useEffect, useState } from 'react'
 
 export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
@@ -23,9 +23,7 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
       .listByProject(projectId)
       .then(async (list) => {
         setBuildings(list)
-        const results = await Promise.all(
-          list.map((b) => buildingsApi.get(b.id).catch(() => null)),
-        )
+        const results = await Promise.all(list.map((b) => buildingsApi.get(b.id).catch(() => null)))
         const map: Record<string, BuildingDetail> = {}
         list.forEach((b, i) => {
           const d = results[i]
@@ -47,9 +45,7 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
   }
 
   if (error) {
-    return (
-      <p className="rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">{error}</p>
-    )
+    return <Alert variant="danger">{error}</Alert>
   }
 
   // Revisiones imported de todos los buildings, flat
@@ -64,9 +60,9 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
 
   if (importedRows.length === 0) {
     return (
-      <div className="cc-empty">
-        <span className="cc-empty-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <EmptyState
+        icon={
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path
               d="M12 3v18M3 12h18"
               stroke="currentColor"
@@ -74,15 +70,15 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
               strokeLinecap="round"
             />
           </svg>
-        </span>
-        <h3 className="font-bold text-cc-gray-900 text-xl tracking-tight dark:text-white">
-          Aún no hay revisiones importadas
-        </h3>
-        <p className="mx-auto mt-2 max-w-md text-cc-gray-500 text-sm">
-          Para correr un análisis necesitas al menos una revisión ETABS importada. Súbela desde el
-          tab <strong>Modelo 3D</strong>.
-        </p>
-      </div>
+        }
+        title="Aún no hay revisiones importadas"
+        description={
+          <>
+            Para correr un análisis necesitas al menos una revisión ETABS importada. Súbela desde la
+            pestaña <strong>Modelo 3D</strong>.
+          </>
+        }
+      />
     )
   }
 
@@ -90,12 +86,12 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
     <div className="space-y-5">
       <div className="cc-panel">
         <div className="cc-panel-title">
-          <h3>Análisis preliminar (quick check)</h3>
+          <h3>Análisis preliminar (chequeo rápido)</h3>
           <span className="cc-label-mono text-[10px]">{importedRows.length} revisiones</span>
         </div>
-        <p className="-mt-1 mb-4 text-cc-gray-500 text-xs">
-          Métricas geométricas, masa por nivel, conteo de elementos y chequeos de consistencia.
-          Sin OpenSees — modal/espectral vienen en Fase 2b.
+        <p className="-mt-1 mb-4 text-fg-muted text-xs">
+          Métricas geométricas, masa por nivel, conteo de elementos y chequeos de consistencia. Sin
+          OpenSees — modal/espectral vienen en Fase 2b.
         </p>
 
         <div className="space-y-3">
@@ -103,25 +99,21 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
             const key = `${building.id}:${revision.id}`
             const isOpen = openKey === key
             return (
-              <div
-                key={key}
-                className="rounded-lg border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900"
-              >
+              <div key={key} className="rounded-lg border border-line bg-surface">
                 <button
                   type="button"
                   onClick={() => setOpenKey(isOpen ? null : key)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-cc-gray-50 dark:hover:bg-cc-navy-800/40"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
-                      style={{
-                        background: 'color-mix(in srgb, #8b5cf6 14%, transparent)',
-                        color: '#8b5cf6',
-                        border: '1px solid color-mix(in srgb, #8b5cf6 30%, transparent)',
-                      }}
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cc-blue-500/30 bg-cc-blue-500/10 text-cc-blue-600 dark:text-cc-blue-400">
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        aria-hidden="true"
+                      >
                         <path
                           d="M3 20h18M5 20V9l4-3 4 3 4-5 2 2v14"
                           stroke="currentColor"
@@ -132,23 +124,21 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
                       </svg>
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-cc-gray-900 text-sm dark:text-white">
-                        {building.name}
-                      </p>
-                      <p className="truncate text-cc-gray-500 text-xs">
+                      <p className="truncate font-semibold text-fg text-sm">{building.name}</p>
+                      <p className="truncate text-fg-muted text-xs">
                         Revisión #{revision.revision_number} ·{' '}
                         <span className="font-mono">{revision.source}</span>
                       </p>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
-                    <Badge variant="success">imported</Badge>
+                    <Badge variant="success">Importada</Badge>
                     <svg
                       width="14"
                       height="14"
                       viewBox="0 0 24 24"
                       fill="none"
-                      aria-hidden
+                      aria-hidden="true"
                       style={{
                         transform: isOpen ? 'rotate(180deg)' : 'none',
                         transition: 'transform 0.2s ease',
@@ -166,7 +156,7 @@ export function ProjectAnalysisTab({ projectId }: { projectId: string }) {
                 </button>
 
                 {isOpen && (
-                  <div className="border-cc-gray-200 border-t px-4 py-4 dark:border-cc-navy-700">
+                  <div className="border-line border-t px-4 py-4">
                     <AnalysisPanel buildingId={building.id} revisionId={revision.id} />
                   </div>
                 )}

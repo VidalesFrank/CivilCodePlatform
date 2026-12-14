@@ -1,8 +1,8 @@
 'use client'
 
 import {
-  type BeamLayout,
   BeamElevationView,
+  type BeamLayout,
   CrossSection,
 } from '@/components/building/BeamElevationView'
 import { BeamPlanView } from '@/components/building/BeamPlanView'
@@ -16,8 +16,30 @@ import {
   buildings as buildingsApi,
   designs as designsApi,
 } from '@/lib/api'
-import { Badge, Button, Card, CardContent, Input, Label, Select } from '@civilcode/ui'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Label,
+  Select,
+  buttonVariants,
+} from '@civilcode/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendiente',
+  queued: 'En cola',
+  running: 'En curso',
+  completed: 'Completado',
+  completed_with_warnings: 'Con advertencias',
+  failed: 'Falló',
+}
+function statusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? status
+}
 
 const DEFAULT_CONFIG: BeamDesignConfig = {
   fc_mpa: 21,
@@ -185,9 +207,7 @@ type DesignSummary = {
   groups?: GroupResult[]
 }
 
-function isEnvelopeShear(
-  s: DesignElementResult['shear'],
-): s is {
+function isEnvelopeShear(s: DesignElementResult['shear']): s is {
   governing: 'vc' | 'vcap' | 'mpr'
   vc: ShearResult
   vcap: ShearResult | null
@@ -399,10 +419,8 @@ export function DesignPanel({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-            Diseño de vigas · NSR-10
-          </p>
-          <p className="text-cc-gray-500 text-xs">
+          <p className="font-medium text-fg text-sm">Diseño de vigas · NSR-10</p>
+          <p className="text-fg-muted text-xs">
             {forcesReady
               ? 'Usando envolvente ETABS para flexión y cortante (Vc gravitacional + Vcap con Ω·E o Mpr).'
               : 'Modo simplificado: wu·L²/10 (apoyo), wu·L²/14 (centro). Carga el XLSX de demandas para diseñar con envolvente real.'}
@@ -410,16 +428,14 @@ export function DesignPanel({
         </div>
       </div>
 
-      {error && (
-        <p className="rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">{error}</p>
-      )}
+      {error && <Alert variant="danger">{error}</Alert>}
 
       {loading ? (
-        <p className="text-cc-gray-500 text-sm">Cargando niveles y diseños previos…</p>
+        <p className="text-fg-muted text-sm">Cargando niveles y diseños previos…</p>
       ) : (
         <>
           {/* Config + nivel */}
-          <div className="rounded-md border border-cc-gray-200 bg-cc-gray-50 p-3 dark:border-cc-navy-700 dark:bg-cc-navy-800/50">
+          <div className="rounded-md border border-line bg-surface-2 p-3">
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[14rem]">
                 <Label htmlFor="level-sel">Nivel a diseñar</Label>
@@ -453,7 +469,7 @@ export function DesignPanel({
             {forcesReady && (
               <div className="mt-3 rounded-md border border-cc-cyan-500/30 bg-cc-cyan-500/5 p-3 dark:border-cc-cyan-500/40 dark:bg-cc-cyan-500/10">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 text-sm font-medium text-cc-gray-900 dark:text-white">
+                  <label className="flex items-center gap-2 text-sm font-medium text-fg">
                     <input
                       type="checkbox"
                       checked={useForces}
@@ -491,9 +507,9 @@ export function DesignPanel({
                         onChange={setComboShearVcap}
                       />
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md bg-white px-3 py-2.5 dark:bg-cc-navy-900">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface px-3 py-2.5">
                       <div className="text-xs">
-                        <p className="font-medium text-cc-gray-900 dark:text-white">
+                        <p className="font-medium text-fg">
                           Nivel:{' '}
                           <span className="font-mono">
                             {levels.find((l) => l.id === selectedLevelId)?.name ?? '—'}
@@ -504,73 +520,40 @@ export function DesignPanel({
                             {comboFlex.length} combo{comboFlex.length !== 1 ? 's' : ''}
                           </span>
                           {' · '}
-                          Vc:{' '}
-                          <span className="font-mono">{comboShearVc.length}</span>
+                          Vc: <span className="font-mono">{comboShearVc.length}</span>
                           {' · '}
-                          Vcap:{' '}
-                          <span className="font-mono">{comboShearVcap.length}</span>
+                          Vcap: <span className="font-mono">{comboShearVcap.length}</span>
                         </p>
                         {!selectedLevelId && (
-                          <p className="mt-0.5 text-cc-warn-600">
+                          <p className="mt-0.5 text-cc-warn-700 dark:text-cc-warn-500">
                             ⚠ Selecciona un nivel arriba para habilitar el diseño
                           </p>
                         )}
                         {selectedLevelId && comboFlex.length === 0 && (
-                          <p className="mt-0.5 text-cc-warn-600">
+                          <p className="mt-0.5 text-cc-warn-700 dark:text-cc-warn-500">
                             ⚠ Selecciona al menos un combo de flexión
                           </p>
                         )}
                       </div>
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
                         onClick={onRunByLevel}
-                        disabled={working || !selectedLevelId || comboFlex.length === 0}
-                        className="cc-cta-blue !py-2.5 !px-5"
+                        disabled={!selectedLevelId || comboFlex.length === 0}
+                        loading={working}
+                        leadingIcon={
+                          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <path
+                              d="M3 8l3 3 7-7"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        }
                       >
-                        {working ? (
-                          <>
-                            <svg
-                              className="h-4 w-4 animate-spin"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                            >
-                              <circle
-                                cx="12"
-                                cy="12"
-                                r="10"
-                                stroke="currentColor"
-                                strokeWidth="4"
-                                className="opacity-25"
-                              />
-                              <path
-                                d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
-                                fill="currentColor"
-                                className="opacity-75"
-                              />
-                            </svg>
-                            Diseñando…
-                          </>
-                        ) : (
-                          <>
-                            <svg
-                              width="14"
-                              height="14"
-                              viewBox="0 0 16 16"
-                              fill="none"
-                              aria-hidden
-                            >
-                              <path
-                                d="M3 8l3 3 7-7"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                            Diseñar vigas del nivel
-                          </>
-                        )}
-                      </button>
+                        {working ? 'Diseñando…' : 'Diseñar vigas del nivel'}
+                      </Button>
                     </div>
                   </>
                 )}
@@ -578,7 +561,7 @@ export function DesignPanel({
             )}
 
             {!forcesReady && (
-              <p className="mt-2 text-cc-gray-500 text-xs">
+              <p className="mt-2 text-fg-muted text-xs">
                 💡 Carga un XLSX de demandas (botón arriba) para diseñar con envolvente real. Sin
                 demandas se usa la estimación simplificada wu·L²/10.
               </p>
@@ -587,14 +570,13 @@ export function DesignPanel({
 
           {/* Vista en planta: detección automática + selección interactiva */}
           {selectedLevelId && (
-            <div className="rounded-md border border-cc-gray-200 bg-white p-3 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+            <div className="rounded-md border border-line bg-surface p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-                    Vista en planta ·{' '}
-                    {levels.find((l) => l.id === selectedLevelId)?.name ?? ''}
+                  <p className="font-medium text-fg text-sm">
+                    Vista en planta · {levels.find((l) => l.id === selectedLevelId)?.name ?? ''}
                   </p>
-                  <p className="text-cc-gray-500 text-xs">
+                  <p className="text-fg-muted text-xs">
                     {loadingGroups
                       ? 'Detectando vigas continuas…'
                       : beamGroups.length === 0
@@ -604,25 +586,17 @@ export function DesignPanel({
                 </div>
                 {beamGroups.length > 0 && (
                   <div className="flex items-center gap-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={selectAll}
-                      className="rounded border border-cc-gray-200 px-2 py-1 font-medium text-cc-gray-700 hover:bg-cc-gray-50 dark:border-cc-navy-700 dark:text-cc-gray-300 dark:hover:bg-cc-navy-800"
-                    >
+                    <Button size="xs" variant="outline" onClick={selectAll}>
                       Todas
-                    </button>
-                    <button
-                      type="button"
-                      onClick={selectNone}
-                      className="rounded border border-cc-gray-200 px-2 py-1 font-medium text-cc-gray-700 hover:bg-cc-gray-50 dark:border-cc-navy-700 dark:text-cc-gray-300 dark:hover:bg-cc-navy-800"
-                    >
+                    </Button>
+                    <Button size="xs" variant="outline" onClick={selectNone}>
                       Ninguna
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
               {loadingGroups ? (
-                <div className="flex h-48 items-center justify-center text-cc-gray-500 text-sm">
+                <div className="flex h-48 items-center justify-center text-fg-muted text-sm">
                   Agrupando…
                 </div>
               ) : beamGroups.length > 0 ? (
@@ -634,23 +608,17 @@ export function DesignPanel({
               ) : null}
               {beamGroups.length > 0 && (
                 <div className="mt-2 flex items-center gap-3 text-[11px]">
-                  <span className="inline-flex items-center gap-1 text-cc-gray-500">
-                    <span
-                      className="inline-block h-0.5 w-5"
-                      style={{ background: '#0ea5e9' }}
-                    />
+                  <span className="inline-flex items-center gap-1 text-fg-muted">
+                    <span className="inline-block h-0.5 w-5" style={{ background: '#0ea5e9' }} />
                     Seleccionada
                   </span>
-                  <span className="inline-flex items-center gap-1 text-cc-gray-500">
-                    <span
-                      className="inline-block h-0.5 w-5"
-                      style={{ background: '#94a3b8' }}
-                    />
+                  <span className="inline-flex items-center gap-1 text-fg-muted">
+                    <span className="inline-block h-0.5 w-5" style={{ background: '#94a3b8' }} />
                     No seleccionada
                   </span>
-                  <span className="inline-flex items-center gap-1 text-cc-gray-500">
+                  <span className="inline-flex items-center gap-1 text-fg-muted">
                     <span
-                      aria-hidden
+                      aria-hidden="true"
                       className="inline-block h-2 w-2 bg-cc-warn-500"
                       style={{ background: '#f59e0b' }}
                     />
@@ -663,7 +631,7 @@ export function DesignPanel({
 
           {/* Parámetros de diseño (card independiente cuando se expande) */}
           {showConfig && (
-            <div className="rounded-md border border-cc-gray-200 bg-cc-gray-50 p-3 dark:border-cc-navy-700 dark:bg-cc-navy-800/50">
+            <div className="rounded-md border border-line bg-surface-2 p-3">
               <p className="mb-2 cc-label-mono text-[10px]">Parámetros de diseño</p>
               <div className="grid gap-3 md:grid-cols-4">
                 <ConfigField
@@ -720,13 +688,13 @@ export function DesignPanel({
 
           {/* Lista de diseños */}
           {designs.length === 0 ? (
-            <div className="rounded-md border border-cc-gray-200 border-dashed bg-cc-gray-50 p-6 text-center dark:border-cc-navy-700 dark:bg-cc-navy-800/40">
-              <p className="text-cc-gray-500 text-sm">
+            <div className="rounded-md border border-line border-dashed bg-surface-2 p-6 text-center">
+              <p className="text-fg-muted text-sm">
                 Aún no has corrido un diseño para esta revisión.
               </p>
-              <p className="mt-1 text-cc-gray-400 text-xs">
-                Selecciona nivel + combos y presiona <strong>Diseñar vigas del nivel</strong>.
-                Los resultados aparecerán aquí.
+              <p className="mt-1 text-fg-subtle text-xs">
+                Selecciona nivel + combos y presiona <strong>Diseñar vigas del nivel</strong>. Los
+                resultados aparecerán aquí.
               </p>
             </div>
           ) : (
@@ -798,10 +766,10 @@ function DesignItem({ design }: { design: BeamDesign }) {
       <CardContent className="pt-4">
         <div className="flex items-center justify-between">
           <div>
-            <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-              {design.name} · <Badge variant={statusVariant}>{design.status}</Badge>
+            <p className="font-medium text-fg text-sm">
+              {design.name} · <Badge variant={statusVariant}>{statusLabel(design.status)}</Badge>
             </p>
-            <p className="text-cc-gray-500 text-xs">
+            <p className="text-fg-muted text-xs">
               {dt(design.created_at)}
               {durationMs !== null && ` · ${(durationMs / 1000).toFixed(2)}s`}
               {' · '}
@@ -813,7 +781,7 @@ function DesignItem({ design }: { design: BeamDesign }) {
             {canExpand && (
               <a
                 href={designsApi.dxfUrl(design.id)}
-                className="inline-flex h-7 items-center rounded-md border border-cc-gray-200 px-3 text-xs font-medium text-cc-gray-700 hover:bg-cc-gray-50 dark:border-cc-navy-700 dark:text-cc-gray-200 dark:hover:bg-cc-navy-800"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
                 DXF
               </a>
@@ -821,7 +789,7 @@ function DesignItem({ design }: { design: BeamDesign }) {
             {canExpand && (
               <a
                 href={designsApi.pdfUrl(design.id)}
-                className="inline-flex h-7 items-center rounded-md border border-cc-gray-200 px-3 text-xs font-medium text-cc-gray-700 hover:bg-cc-gray-50 dark:border-cc-navy-700 dark:text-cc-gray-200 dark:hover:bg-cc-navy-800"
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
                 PDF
               </a>
@@ -835,7 +803,7 @@ function DesignItem({ design }: { design: BeamDesign }) {
         </div>
 
         {design.status === 'failed' && design.log && (
-          <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-cc-danger-100 px-2 py-1 text-cc-danger-600 text-xs">
+          <pre className="mt-2 max-h-40 overflow-auto rounded-md border border-cc-danger-500/30 bg-cc-danger-500/8 px-2 py-1 text-cc-danger-700 text-xs dark:text-cc-danger-500">
             {design.log}
           </pre>
         )}
@@ -852,7 +820,7 @@ function DesignSummaryView({ summary }: { summary: DesignSummary }) {
   const hasGroups = (summary.groups?.length ?? 0) > 0
 
   return (
-    <div className="mt-4 space-y-3 border-cc-gray-200 border-t pt-4 dark:border-cc-navy-700">
+    <div className="mt-4 space-y-3 border-line border-t pt-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Badge variant={envelopeMode ? 'success' : 'neutral'}>
@@ -871,7 +839,7 @@ function DesignSummaryView({ summary }: { summary: DesignSummary }) {
         <div className="grid gap-2 md:grid-cols-4">
           <Metric label="Vigas continuas" value={summary.n_groups ?? 0} />
           <Metric
-            label="Sin warnings"
+            label="Sin advertencias"
             value={`${summary.n_groups_ok ?? 0}/${summary.n_groups ?? 0}`}
           />
           <Metric label="Tramos totales" value={summary.n_spans ?? 0} />
@@ -881,11 +849,11 @@ function DesignSummaryView({ summary }: { summary: DesignSummary }) {
         <div className="grid gap-2 md:grid-cols-4">
           <Metric label="Vigas" value={summary.n_elements} />
           <Metric
-            label="Sin warnings"
+            label="Sin advertencias"
             value={`${summary.n_elements_ok}/${summary.n_elements}`}
           />
           <Metric label="Longitud total" value={`${summary.total_length_m.toFixed(1)} m`} />
-          <Metric label="Warnings total" value={summary.total_warnings} />
+          <Metric label="Advertencias" value={summary.total_warnings} />
         </div>
       )}
 
@@ -911,14 +879,12 @@ function DesignSummaryView({ summary }: { summary: DesignSummary }) {
               key={e.element_id}
               result={e}
               expanded={expandedId === e.element_id}
-              onToggle={() =>
-                setExpandedId(expandedId === e.element_id ? null : e.element_id)
-              }
+              onToggle={() => setExpandedId(expandedId === e.element_id ? null : e.element_id)}
             />
           ))}
         </div>
       ) : (
-        <div className="max-h-[420px] overflow-auto rounded-md border border-cc-gray-200 dark:border-cc-navy-700">
+        <div className="max-h-[420px] overflow-auto rounded-md border border-line">
           <SimpleBeamTable elements={summary.elements ?? []} />
         </div>
       )}
@@ -951,37 +917,40 @@ function BeamGroupCard({
   const gov = worstShear?.shear?.governing ?? null
 
   return (
-    <div className="rounded-md border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900">
+    <div className="rounded-md border border-line bg-surface">
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-cc-gray-50 dark:hover:bg-cc-navy-800/50"
+        className="flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
       >
         <span className="font-mono font-semibold text-cc-cyan-700 text-sm dark:text-cc-cyan-400">
           {group.group_id}
         </span>
-        <span className="text-cc-gray-900 text-sm dark:text-white">
-          {group.n_spans} tramo{group.n_spans !== 1 ? 's' : ''} · {group.total_length_m.toFixed(2)} m
+        <span className="text-fg text-sm">
+          {group.n_spans} tramo{group.n_spans !== 1 ? 's' : ''} · {group.total_length_m.toFixed(2)}{' '}
+          m
         </span>
         {sec && (
-          <span className="rounded border border-cc-gray-200 bg-cc-gray-50 px-1.5 py-0.5 font-mono text-cc-gray-700 text-xs dark:border-cc-navy-700 dark:bg-cc-navy-800 dark:text-cc-gray-300">
+          <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-fg-secondary text-xs">
             {sec.b_cm.toFixed(0)}×{sec.h_cm.toFixed(0)} cm
           </span>
         )}
         {topBar && (
           <span className="rounded border border-cc-blue-500/40 bg-cc-blue-500/10 px-1.5 py-0.5 font-mono text-cc-blue-700 text-xs dark:text-cc-blue-400">
-            top {topBar.n}{topBar.bar}
+            top {topBar.n}
+            {topBar.bar}
           </span>
         )}
         {botBar && (
           <span className="rounded border border-cc-cyan-500/40 bg-cc-cyan-500/10 px-1.5 py-0.5 font-mono text-cc-cyan-700 text-xs dark:text-cc-cyan-400">
-            bot {botBar.n}{botBar.bar}
+            bot {botBar.n}
+            {botBar.bar}
           </span>
         )}
         {worstSh && (
-          <span className="rounded border border-cc-gray-200 bg-cc-gray-50 px-1.5 py-0.5 font-mono text-cc-gray-700 text-xs dark:border-cc-navy-700 dark:bg-cc-navy-800 dark:text-cc-gray-300">
+          <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-fg-secondary text-xs">
             E{worstSh.stirrup.bar} @ {worstSh.stirrup.s_gen_cm}cm
-            {gov && <span className="ml-1 text-cc-warn-600">({gov})</span>}
+            {gov && <span className="ml-1 text-cc-warn-700 dark:text-cc-warn-500">({gov})</span>}
           </span>
         )}
         <span className="ml-auto flex items-center gap-2 text-xs">
@@ -995,28 +964,23 @@ function BeamGroupCard({
             height="14"
             viewBox="0 0 24 24"
             fill="none"
-            aria-hidden
+            aria-hidden="true"
             style={{
               transform: expanded ? 'rotate(180deg)' : 'none',
               transition: 'transform 0.2s ease',
             }}
           >
-            <path
-              d="m6 9 6 6 6-6"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
+            <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
         </span>
       </button>
 
       {expanded && (
-        <div className="border-cc-gray-200 border-t px-3 py-3 dark:border-cc-navy-700">
+        <div className="border-line border-t px-3 py-3">
           {group.error ? (
-            <p className="rounded-md bg-cc-warn-100/50 px-3 py-2 text-cc-warn-600 text-xs">
+            <Alert variant="warning" className="text-xs">
               {group.error}
-            </p>
+            </Alert>
           ) : (
             <>
               {group.diagrams && (
@@ -1042,9 +1006,7 @@ function BeamGroupCard({
                       </span>{' '}
                       ({env.continuous_bot_proposal.as_prov_cm2.toFixed(2)} cm²)
                     </span>
-                    <span className="text-cc-gray-500">
-                      As mín: {env.as_min_cm2.toFixed(2)} cm²
-                    </span>
+                    <span className="text-fg-muted">As mín: {env.as_min_cm2.toFixed(2)} cm²</span>
                   </div>
                 </div>
               )}
@@ -1052,9 +1014,9 @@ function BeamGroupCard({
                 <p className="mb-2 cc-label-mono text-[10px]">
                   Despiece por tramo ({group.spans.length})
                 </p>
-                <div className="overflow-x-auto rounded-md border border-cc-gray-200 dark:border-cc-navy-700">
+                <div className="overflow-x-auto rounded-md border border-line">
                   <table className="w-full text-xs">
-                    <thead className="bg-cc-gray-50 text-cc-gray-500 dark:bg-cc-navy-800">
+                    <thead className="bg-surface-2 text-fg-muted">
                       <tr>
                         <th className="px-2 py-2 text-left font-normal">T</th>
                         <th className="px-2 py-2 text-left font-normal">Tag</th>
@@ -1073,17 +1035,12 @@ function BeamGroupCard({
                       {group.spans.map((s) => {
                         const sh = flatShear(s.shear)
                         return (
-                          <tr
-                            key={s.span_index}
-                            className="border-cc-gray-100 border-t dark:border-cc-navy-800"
-                          >
+                          <tr key={s.span_index} className="border-line border-t">
                             <td className="px-2 py-1 font-mono">{s.span_index + 1}</td>
-                            <td className="px-2 py-1 font-mono text-cc-gray-500">{s.tag}</td>
+                            <td className="px-2 py-1 font-mono text-fg-muted">{s.tag}</td>
                             <td className="px-2 py-1 text-right">{s.offset_m.toFixed(2)}</td>
                             <td className="px-2 py-1 text-right">{s.length_m.toFixed(2)}</td>
-                            <td className="px-2 py-1 text-right">
-                              {s.mu_apoyo_kNm.toFixed(1)}
-                            </td>
+                            <td className="px-2 py-1 text-right">{s.mu_apoyo_kNm.toFixed(1)}</td>
                             <td className="px-2 py-1 text-right">
                               {s.mu_pos_center_kNm.toFixed(1)}
                             </td>
@@ -1098,7 +1055,7 @@ function BeamGroupCard({
                             <td className="px-2 py-1 text-right">
                               {sh?.vu_support_kN?.toFixed(1) ?? '—'}
                               {s.shear?.governing && s.shear.governing !== 'vc' && (
-                                <span className="ml-1 text-[10px] text-cc-warn-600">
+                                <span className="ml-1 text-[10px] text-cc-warn-700 dark:text-cc-warn-500">
                                   ({s.shear.governing})
                                 </span>
                               )}
@@ -1112,7 +1069,10 @@ function BeamGroupCard({
                               {s.warnings.length === 0 ? (
                                 <span className="text-cc-success-600">✓</span>
                               ) : (
-                                <span className="text-cc-warn-600" title={s.warnings.join(' / ')}>
+                                <span
+                                  className="text-cc-warn-700 dark:text-cc-warn-500"
+                                  title={s.warnings.join(' / ')}
+                                >
                                   !
                                 </span>
                               )}
@@ -1134,14 +1094,14 @@ function BeamGroupCard({
               )}
 
               {group.warnings.length > 0 && (
-                <div className="mt-3 rounded-md border border-cc-warn-500/40 bg-cc-warn-100/50 p-2 text-cc-warn-600 text-xs dark:bg-cc-warn-500/10">
-                  <p className="mb-1 font-semibold">Warnings del grupo</p>
+                <Alert variant="warning" title="Advertencias del grupo" className="mt-3 text-xs">
                   <ul className="list-disc pl-4">
                     {group.warnings.map((w, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: advertencias pueden repetirse; lista estática
                       <li key={i}>{w}</li>
                     ))}
                   </ul>
-                </div>
+                </Alert>
               )}
             </>
           )}
@@ -1187,7 +1147,7 @@ function BeamLayoutPanel({
         <p className="font-semibold text-cc-cyan-700 text-sm dark:text-cc-cyan-400">
           Despiece longitudinal · NSR-10
         </p>
-        <span className="rounded border border-cc-cyan-500/40 bg-white px-2 py-0.5 font-mono text-cc-cyan-700 text-xs dark:bg-cc-navy-900 dark:text-cc-cyan-400">
+        <span className="rounded border border-cc-cyan-500/40 bg-surface px-2 py-0.5 font-mono text-cc-cyan-700 text-xs dark:text-cc-cyan-400">
           {layout.total_steel_kg.toFixed(1)} kg acero
         </span>
       </div>
@@ -1199,27 +1159,27 @@ function BeamLayoutPanel({
       <div className="flex flex-wrap items-center gap-3 text-[11px]">
         <span className="inline-flex items-center gap-1">
           <span className="inline-block h-0.5 w-5 bg-cc-danger-500" />
-          <span className="text-cc-gray-600 dark:text-cc-gray-300">Top</span>
+          <span className="text-fg-secondary">Top</span>
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="inline-block h-0.5 w-5" style={{ background: '#0ea5e9' }} />
-          <span className="text-cc-gray-600 dark:text-cc-gray-300">Bot</span>
+          <span className="text-fg-secondary">Bot</span>
         </span>
         <span className="inline-flex items-center gap-1">
           <span className="inline-block h-0.5 w-3 bg-cc-warn-500" />
-          <span className="text-cc-gray-600 dark:text-cc-gray-300">Estribos confinados</span>
+          <span className="text-fg-secondary">Estribos confinados</span>
         </span>
         <span className="inline-flex items-center gap-1">
           <span
             className="inline-block h-0.5 w-3"
             style={{ background: 'rgba(100,116,139,0.6)' }}
           />
-          <span className="text-cc-gray-600 dark:text-cc-gray-300">Estribos general</span>
+          <span className="text-fg-secondary">Estribos general</span>
         </span>
       </div>
 
       {/* Secciones transversales */}
-      <div className="flex flex-wrap items-start justify-around gap-3 rounded border border-cc-gray-200 bg-white p-2 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+      <div className="flex flex-wrap items-start justify-around gap-3 rounded border border-line bg-surface p-2">
         <CrossSection
           b_cm={b_cm}
           h_cm={h_cm}
@@ -1242,37 +1202,38 @@ function BeamLayoutPanel({
 
       {/* Resumen de acero */}
       <div className="grid gap-2 text-xs sm:grid-cols-3">
-        <div className="rounded border border-cc-gray-200 bg-white px-2 py-1.5 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+        <div className="rounded border border-line bg-surface px-2 py-1.5">
           <p className="cc-label-mono text-[10px]">Corrida top</p>
           <p className="font-mono text-cc-danger-600 dark:text-cc-danger-500">
             {layout.continuous_top.n_bars}
             {layout.continuous_top.bar} corrida
           </p>
         </div>
-        <div className="rounded border border-cc-gray-200 bg-white px-2 py-1.5 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+        <div className="rounded border border-line bg-surface px-2 py-1.5">
           <p className="cc-label-mono text-[10px]">Corrida bot</p>
           <p className="font-mono text-cc-blue-600 dark:text-cc-blue-400">
             {layout.continuous_bot.n_bars}
             {layout.continuous_bot.bar} corrida
           </p>
         </div>
-        <div className="rounded border border-cc-gray-200 bg-white px-2 py-1.5 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+        <div className="rounded border border-line bg-surface px-2 py-1.5">
           <p className="cc-label-mono text-[10px]">Ductilidad</p>
-          <p className="font-mono text-cc-gray-900 dark:text-white">{layout.ductility}</p>
+          <p className="font-mono text-fg">{layout.ductility}</p>
         </div>
       </div>
 
       {/* Tabla de piezas */}
       <details>
-        <summary className="cursor-pointer text-cc-gray-600 text-xs hover:text-cc-gray-900 dark:text-cc-gray-400 dark:hover:text-white">
-          Ver despiece detallado ({layout.runs.length} corridas + bastones, {layout.commercial_pieces.length} piezas)
+        <summary className="cursor-pointer text-fg-secondary text-xs hover:text-fg">
+          Ver despiece detallado ({layout.runs.length} corridas + bastones,{' '}
+          {layout.commercial_pieces.length} piezas)
         </summary>
         <div className="mt-2 grid gap-3 lg:grid-cols-2">
           <div>
             <p className="mb-1 cc-label-mono text-[10px]">Barras</p>
-            <div className="overflow-x-auto rounded border border-cc-gray-200 dark:border-cc-navy-700">
+            <div className="overflow-x-auto rounded border border-line">
               <table className="w-full text-[11px]">
-                <thead className="bg-cc-gray-50 text-cc-gray-500 dark:bg-cc-navy-800">
+                <thead className="bg-surface-2 text-fg-muted">
                   <tr>
                     <th className="px-2 py-1 text-left font-normal">Capa</th>
                     <th className="px-2 py-1 text-left font-normal">Tipo</th>
@@ -1284,9 +1245,10 @@ function BeamLayoutPanel({
                 </thead>
                 <tbody>
                   {layout.runs.map((r, i) => (
-                    <tr key={i} className="border-cc-gray-100 border-t dark:border-cc-navy-800">
+                    // biome-ignore lint/suspicious/noArrayIndexKey: filas de despiece sin id estable; lista de solo lectura
+                    <tr key={i} className="border-line border-t">
                       <td className="px-2 py-1 font-mono">{r.layer}</td>
-                      <td className="px-2 py-1 text-cc-gray-500">
+                      <td className="px-2 py-1 text-fg-muted">
                         {r.kind === 'continuous'
                           ? 'corrida'
                           : r.kind === 'baston_apoyo'
@@ -1311,9 +1273,9 @@ function BeamLayoutPanel({
           </div>
           <div>
             <p className="mb-1 cc-label-mono text-[10px]">Piezas comerciales (9m)</p>
-            <div className="overflow-x-auto rounded border border-cc-gray-200 dark:border-cc-navy-700">
+            <div className="overflow-x-auto rounded border border-line">
               <table className="w-full text-[11px]">
-                <thead className="bg-cc-gray-50 text-cc-gray-500 dark:bg-cc-navy-800">
+                <thead className="bg-surface-2 text-fg-muted">
                   <tr>
                     <th className="px-2 py-1 text-left font-normal">Capa</th>
                     <th className="px-2 py-1 text-left font-normal">Barra</th>
@@ -1324,7 +1286,8 @@ function BeamLayoutPanel({
                 </thead>
                 <tbody>
                   {layout.commercial_pieces.map((p, i) => (
-                    <tr key={i} className="border-cc-gray-100 border-t dark:border-cc-navy-800">
+                    // biome-ignore lint/suspicious/noArrayIndexKey: filas de despiece sin id estable; lista de solo lectura
+                    <tr key={i} className="border-line border-t">
                       <td className="px-2 py-1 font-mono">{p.layer}</td>
                       <td className="px-2 py-1 font-mono">{p.bar}</td>
                       <td className="px-2 py-1 text-right">{p.start_m.toFixed(2)}</td>
@@ -1333,17 +1296,18 @@ function BeamLayoutPanel({
                       </td>
                       <td className="px-2 py-1 text-center">
                         {p.splice_right ? (
-                          <span className="text-cc-warn-600">⟷</span>
+                          <span className="text-cc-warn-700 dark:text-cc-warn-500">⟷</span>
                         ) : (
-                          <span className="text-cc-gray-300">—</span>
+                          <span className="text-fg-subtle">—</span>
                         )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p className="border-cc-gray-100 border-t px-2 py-1 text-[10px] text-cc-gray-500 dark:border-cc-navy-800">
-                ld top {(layout.ld_top_mm / 10).toFixed(0)} cm · traslapo B {(layout.lap_class_B_top_mm / 10).toFixed(0)} cm · gancho{' '}
+              <p className="border-line border-t px-2 py-1 text-[10px] text-fg-muted">
+                ld top {(layout.ld_top_mm / 10).toFixed(0)} cm · traslapo B{' '}
+                {(layout.lap_class_B_top_mm / 10).toFixed(0)} cm · gancho{' '}
                 {(layout.hook_length_top_mm / 10).toFixed(0)} cm
               </p>
             </div>
@@ -1497,7 +1461,7 @@ function GroupEnvelopeChart({
   return (
     <div className="relative" style={{ height: 340 }}>
       {!plotlyReady && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs text-cc-gray-400">
+        <div className="absolute inset-0 flex items-center justify-center text-xs text-fg-subtle">
           Cargando diagramas…
         </div>
       )}
@@ -1520,89 +1484,79 @@ function BeamResultCard({
   const barApoyo = result.capacity?.bar_apoyo
   const barCentro = result.capacity?.bar_centro
   return (
-    <div className="rounded-md border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900">
+    <div className="rounded-md border border-line bg-surface">
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-cc-gray-50 dark:hover:bg-cc-navy-800/50"
+        className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-surface-2"
       >
-        <span className="font-mono font-semibold text-cc-gray-900 text-sm dark:text-white">
-          {result.tag}
-        </span>
-        <span className="text-cc-gray-500 text-xs">{result.section_name}</span>
-        <span className="text-cc-gray-400 text-xs">· L={result.geom.length_m.toFixed(2)}m</span>
+        <span className="font-mono font-semibold text-fg text-sm">{result.tag}</span>
+        <span className="text-fg-muted text-xs">{result.section_name}</span>
+        <span className="text-fg-subtle text-xs">· L={result.geom.length_m.toFixed(2)}m</span>
 
         <span className="ml-3 flex flex-wrap gap-2 text-xs">
-          <span className="rounded border border-cc-gray-200 bg-cc-gray-50 px-1.5 py-0.5 text-cc-gray-700 dark:border-cc-navy-700 dark:bg-cc-navy-800 dark:text-cc-gray-300">
+          <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-fg-secondary">
             M⁻ <strong>{result.demands.mu_apoyo_kNm?.toFixed(1) ?? '—'}</strong>
           </span>
-          <span className="rounded border border-cc-gray-200 bg-cc-gray-50 px-1.5 py-0.5 text-cc-gray-700 dark:border-cc-navy-700 dark:bg-cc-navy-800 dark:text-cc-gray-300">
+          <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-fg-secondary">
             M⁺ <strong>{result.demands.mu_pos_center_kNm?.toFixed(1) ?? '—'}</strong>
           </span>
           {barApoyo && (
             <span className="rounded border border-cc-blue-500/40 bg-cc-blue-500/10 px-1.5 py-0.5 font-mono text-cc-blue-700 dark:text-cc-blue-400">
-              apoyo {barApoyo.n}{barApoyo.bar}
+              apoyo {barApoyo.n}
+              {barApoyo.bar}
             </span>
           )}
           {barCentro && (
             <span className="rounded border border-cc-cyan-500/40 bg-cc-cyan-500/10 px-1.5 py-0.5 font-mono text-cc-cyan-700 dark:text-cc-cyan-400">
-              centro {barCentro.n}{barCentro.bar}
+              centro {barCentro.n}
+              {barCentro.bar}
             </span>
           )}
           {shear?.stirrup && (
-            <span className="rounded border border-cc-gray-200 bg-cc-gray-50 px-1.5 py-0.5 font-mono text-cc-gray-700 dark:border-cc-navy-700 dark:bg-cc-navy-800 dark:text-cc-gray-300">
+            <span className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-fg-secondary">
               E{shear.stirrup.bar} @ {shear.stirrup.s_gen_cm}cm
-              {gov && <span className="ml-1 text-cc-warn-600">({gov})</span>}
+              {gov && <span className="ml-1 text-cc-warn-700 dark:text-cc-warn-500">({gov})</span>}
             </span>
           )}
         </span>
 
         <span className="ml-auto flex items-center gap-2 text-xs">
-          {result.ok ? (
-            <Badge variant="success">OK</Badge>
-          ) : (
-            <Badge variant="warning">!</Badge>
-          )}
+          {result.ok ? <Badge variant="success">OK</Badge> : <Badge variant="warning">!</Badge>}
           <svg
             width="14"
             height="14"
             viewBox="0 0 24 24"
             fill="none"
-            aria-hidden
+            aria-hidden="true"
             style={{
               transform: expanded ? 'rotate(180deg)' : 'none',
               transition: 'transform 0.2s ease',
             }}
           >
-            <path
-              d="m6 9 6 6 6-6"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
+            <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
         </span>
       </button>
 
       {expanded && (
-        <div className="border-cc-gray-200 border-t px-3 py-3 dark:border-cc-navy-700">
+        <div className="border-line border-t px-3 py-3">
           <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
             {result.diagrams ? (
               <EnvelopeChart diagrams={result.diagrams} length_m={result.geom.length_m} />
             ) : (
-              <p className="text-cc-gray-500 text-xs">Sin diagramas (modo estimación).</p>
+              <p className="text-fg-muted text-xs">Sin diagramas (modo estimación).</p>
             )}
             <BeamDetailTable result={result} />
           </div>
           {result.warnings.length > 0 && (
-            <div className="mt-3 rounded-md border border-cc-warn-500/40 bg-cc-warn-100/50 p-2 text-cc-warn-600 text-xs dark:bg-cc-warn-500/10">
-              <p className="mb-1 font-semibold">Warnings</p>
+            <Alert variant="warning" title="Advertencias" className="mt-3 text-xs">
               <ul className="list-disc pl-4">
                 {result.warnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
               </ul>
-            </div>
+            </Alert>
           )}
         </div>
       )}
@@ -1618,8 +1572,9 @@ function BeamDetailTable({ result }: { result: DesignElementResult }) {
     <div className="space-y-2 text-xs">
       <div>
         <p className="cc-label-mono text-[10px]">Geometría</p>
-        <div className="font-mono text-cc-gray-900 dark:text-white">
-          {result.geom.b_cm.toFixed(0)}×{result.geom.h_cm.toFixed(0)} cm · d={result.geom.d_cm.toFixed(1)} cm
+        <div className="font-mono text-fg">
+          {result.geom.b_cm.toFixed(0)}×{result.geom.h_cm.toFixed(0)} cm · d=
+          {result.geom.d_cm.toFixed(1)} cm
         </div>
       </div>
       <div>
@@ -1651,19 +1606,15 @@ function BeamDetailTable({ result }: { result: DesignElementResult }) {
       {isEnv && shear && (
         <div>
           <p className="cc-label-mono text-[10px]">
-            Cortante · gobierna <strong className="text-cc-warn-600">{shear.governing}</strong>
+            Cortante · gobierna{' '}
+            <strong className="text-cc-warn-700 dark:text-cc-warn-500">{shear.governing}</strong>
           </p>
           <table className="w-full">
             <tbody>
               <RowKV k="Vu Vc" v={`${shear.vc.vu_support_kN.toFixed(1)} kN`} />
-              {shear.vcap && (
-                <RowKV k="Vu Ω·E" v={`${shear.vcap.vu_support_kN.toFixed(1)} kN`} />
-              )}
+              {shear.vcap && <RowKV k="Vu Ω·E" v={`${shear.vcap.vu_support_kN.toFixed(1)} kN`} />}
               {shear.mpr && (
-                <RowKV
-                  k="Vu Mpr"
-                  v={`${shear.mpr.v_cap_mpr_kN?.toFixed(1) ?? '—'} kN`}
-                />
+                <RowKV k="Vu Mpr" v={`${shear.mpr.v_cap_mpr_kN?.toFixed(1) ?? '—'} kN`} />
               )}
               <RowKV
                 k="Estribo"
@@ -1681,10 +1632,7 @@ function BeamDetailTable({ result }: { result: DesignElementResult }) {
                     : '—'
                 }
               />
-              <RowKV
-                k="φVn"
-                v={`${flatShear(shear)?.stirrup.phi_vn_kN?.toFixed(1) ?? '—'} kN`}
-              />
+              <RowKV k="φVn" v={`${flatShear(shear)?.stirrup.phi_vn_kN?.toFixed(1) ?? '—'} kN`} />
             </tbody>
           </table>
         </div>
@@ -1695,10 +1643,7 @@ function BeamDetailTable({ result }: { result: DesignElementResult }) {
           <table className="w-full">
             <tbody>
               <RowKV k="Vu" v={`${shear.vu_at_d_kN.toFixed(1)} kN`} />
-              <RowKV
-                k="Estribo"
-                v={`E${shear.stirrup.bar} @ ${shear.stirrup.s_gen_cm} cm`}
-              />
+              <RowKV k="Estribo" v={`E${shear.stirrup.bar} @ ${shear.stirrup.s_gen_cm} cm`} />
               <RowKV k="φVn" v={`${shear.stirrup.phi_vn_kN.toFixed(1)} kN`} />
             </tbody>
           </table>
@@ -1710,9 +1655,9 @@ function BeamDetailTable({ result }: { result: DesignElementResult }) {
 
 function RowKV({ k, v }: { k: string; v: string }) {
   return (
-    <tr className="border-cc-gray-100 border-t dark:border-cc-navy-800">
-      <td className="py-1 text-cc-gray-500">{k}</td>
-      <td className="py-1 text-right font-mono text-cc-gray-900 dark:text-white">{v}</td>
+    <tr className="border-line border-t">
+      <td className="py-1 text-fg-muted">{k}</td>
+      <td className="py-1 text-right font-mono text-fg">{v}</td>
     </tr>
   )
 }
@@ -1720,7 +1665,7 @@ function RowKV({ k, v }: { k: string; v: string }) {
 function SimpleBeamTable({ elements }: { elements: DesignElementResult[] }) {
   return (
     <table className="w-full text-xs">
-      <thead className="sticky top-0 bg-cc-gray-50 text-cc-gray-500 dark:bg-cc-navy-800">
+      <thead className="sticky top-0 bg-surface-2 text-fg-muted">
         <tr>
           <th className="px-2 py-2 text-left font-normal">Tag</th>
           <th className="px-2 py-2 text-left font-normal">Sección</th>
@@ -1741,17 +1686,12 @@ function SimpleBeamTable({ elements }: { elements: DesignElementResult[] }) {
         {elements.map((e) => {
           const sh = flatShear(e.shear)
           return (
-            <tr
-              key={e.element_id}
-              className="border-cc-gray-100 border-t dark:border-cc-navy-800"
-            >
+            <tr key={e.element_id} className="border-line border-t">
               <td className="px-2 py-1 font-mono">{e.tag}</td>
-              <td className="px-2 py-1 text-cc-gray-500">{e.section_name ?? '—'}</td>
+              <td className="px-2 py-1 text-fg-muted">{e.section_name ?? '—'}</td>
               <td className="px-2 py-1 text-right">{e.geom?.length_m?.toFixed(2) ?? '—'}</td>
               <td className="px-2 py-1 text-right">{e.loads?.wu_kN_m?.toFixed(2) ?? '—'}</td>
-              <td className="px-2 py-1 text-right">
-                {e.demands?.mu_apoyo_kNm?.toFixed(2) ?? '—'}
-              </td>
+              <td className="px-2 py-1 text-right">{e.demands?.mu_apoyo_kNm?.toFixed(2) ?? '—'}</td>
               <td className="px-2 py-1 font-mono">
                 {e.capacity ? `${e.capacity.bar_apoyo.n}${e.capacity.bar_apoyo.bar}` : '—'}
               </td>
@@ -1764,9 +1704,7 @@ function SimpleBeamTable({ elements }: { elements: DesignElementResult[] }) {
               <td className="px-2 py-1 text-right">
                 {e.capacity?.phi_mn_centro_kNm?.toFixed(2) ?? '—'}
               </td>
-              <td className="px-2 py-1 text-right">
-                {sh?.vu_at_d_kN?.toFixed(2) ?? '—'}
-              </td>
+              <td className="px-2 py-1 text-right">{sh?.vu_at_d_kN?.toFixed(2) ?? '—'}</td>
               <td className="px-2 py-1 font-mono">
                 {sh
                   ? sh.needs_stirrups
@@ -1774,14 +1712,12 @@ function SimpleBeamTable({ elements }: { elements: DesignElementResult[] }) {
                     : `E${sh.stirrup.bar} min`
                   : '—'}
               </td>
-              <td className="px-2 py-1 text-right">
-                {sh?.stirrup?.phi_vn_kN?.toFixed(2) ?? '—'}
-              </td>
+              <td className="px-2 py-1 text-right">{sh?.stirrup?.phi_vn_kN?.toFixed(2) ?? '—'}</td>
               <td className="px-2 py-1 text-center">
                 {e.ok ? (
                   <span className="text-cc-success-600">OK</span>
                 ) : (
-                  <span className="text-cc-warn-600">!</span>
+                  <span className="text-cc-warn-700 dark:text-cc-warn-500">!</span>
                 )}
               </td>
             </tr>
@@ -1794,9 +1730,9 @@ function SimpleBeamTable({ elements }: { elements: DesignElementResult[] }) {
 
 function Metric({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-md border border-cc-gray-200 bg-white px-3 py-2 dark:border-cc-navy-700 dark:bg-cc-navy-900">
-      <p className="text-cc-gray-500 text-[10px] uppercase tracking-wide">{label}</p>
-      <p className="font-semibold text-cc-gray-900 text-sm dark:text-white">{value}</p>
+    <div className="rounded-md border border-line bg-surface px-3 py-2">
+      <p className="text-fg-muted text-[10px] uppercase tracking-wide">{label}</p>
+      <p className="font-semibold text-fg text-sm">{value}</p>
     </div>
   )
 }
@@ -1818,12 +1754,14 @@ function ComboMultiSelect({
     onChange(selected.includes(opt) ? selected.filter((x) => x !== opt) : [...selected, opt])
   }
   return (
-    <div className="rounded-md border border-cc-gray-200 bg-white p-2 dark:border-cc-navy-700 dark:bg-cc-navy-900">
+    <div className="rounded-md border border-line bg-surface p-2">
       <div className="mb-1 flex items-center justify-between">
         <p className="cc-label-mono text-[10px]">{label}</p>
-        <span className="text-cc-gray-400 text-[10px]">{selected.length}/{options.length}</span>
+        <span className="text-fg-subtle text-[10px]">
+          {selected.length}/{options.length}
+        </span>
       </div>
-      <p className="mb-2 text-cc-gray-400 text-[10.5px]">{hint}</p>
+      <p className="mb-2 text-fg-subtle text-[10.5px]">{hint}</p>
       <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
         {options.map((opt) => {
           const on = selected.includes(opt)
@@ -1835,7 +1773,7 @@ function ComboMultiSelect({
               className={
                 on
                   ? 'rounded border border-cc-cyan-500 bg-cc-cyan-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-cc-cyan-700 dark:text-cc-cyan-400'
-                  : 'rounded border border-cc-gray-200 bg-white px-1.5 py-0.5 text-[10.5px] text-cc-gray-500 hover:border-cc-gray-300 dark:border-cc-navy-700 dark:bg-cc-navy-800 dark:text-cc-gray-400'
+                  : 'rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10.5px] text-fg-muted hover:border-line-strong hover:text-fg'
               }
               title={opt}
             >
@@ -1844,7 +1782,7 @@ function ComboMultiSelect({
           )
         })}
         {options.length === 0 && (
-          <span className="text-cc-gray-400 text-[10.5px]">Sin combos disponibles</span>
+          <span className="text-fg-subtle text-[10.5px]">Sin combos disponibles</span>
         )}
       </div>
     </div>
@@ -1979,7 +1917,7 @@ function EnvelopeChart({
   return (
     <div className="relative" style={{ height: 300 }}>
       {!plotlyReady && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs text-cc-gray-400">
+        <div className="absolute inset-0 flex items-center justify-center text-xs text-fg-subtle">
           Cargando diagramas…
         </div>
       )}

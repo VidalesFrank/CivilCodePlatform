@@ -1,6 +1,7 @@
 'use client'
 
 import type { GeomElement, GeomNode, RevisionGeometry } from '@/lib/api'
+import { Button } from '@civilcode/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 declare global {
@@ -71,7 +72,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
     setActiveLevels(sortedLevels.map((l) => l.id))
   }, [sortedLevels])
 
-  const selected = selectedId ? elementById.get(selectedId) ?? null : null
+  const selected = selectedId ? (elementById.get(selectedId) ?? null) : null
 
   // Cargar Plotly desde CDN
   useEffect(() => {
@@ -117,7 +118,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
       if (!points || !points.length) return
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const meta = points[0]?.data?.meta as string | undefined
-      if (meta && meta.startsWith('el:')) {
+      if (meta?.startsWith('el:')) {
         setSelectedId(meta.slice(3))
         setShowHint(false)
       }
@@ -133,9 +134,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
     if (!Plotly || !containerRef.current) return
 
     const levelsFilter = new Set(activeLevels)
-    const visible = geometry.elements.filter(
-      (e) => !e.level_id || levelsFilter.has(e.level_id),
-    )
+    const visible = geometry.elements.filter((e) => !e.level_id || levelsFilter.has(e.level_id))
 
     const kindShown: Record<string, boolean> = {
       column: showCols,
@@ -214,7 +213,10 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
       const color = isSelected ? SELECTED_COLOR : baseColor
       const hovertext = buildHoverText(e)
 
-      if (viewMode === 'extruded' && (e.kind === 'column' || e.kind === 'beam' || e.kind === 'joist')) {
+      if (
+        viewMode === 'extruded' &&
+        (e.kind === 'column' || e.kind === 'beam' || e.kind === 'joist')
+      ) {
         const props = e.properties ?? {}
         const geo = (props.geometry ?? {}) as Record<string, unknown>
         const b = pickNumber(geo.base ?? geo.width, 0.3)
@@ -379,7 +381,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
     <div className="cc-viewer-grid" data-has-selection={selected !== null}>
       <div className="cc-viewer-shell">
         <div className="cc-viewer-toolbar">
-          <div className="cc-viewer-seggroup" role="group" aria-label="Modo de vista">
+          <fieldset className="cc-viewer-seggroup" aria-label="Modo de vista">
             {(['extruded', 'lines'] as ViewMode[]).map((m) => (
               <button
                 key={m}
@@ -390,7 +392,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
                 aria-pressed={viewMode === m}
               >
                 {m === 'extruded' ? (
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path
                       d="M8 1 2 4v8l6 3 6-3V4L8 1Z"
                       stroke="currentColor"
@@ -400,7 +402,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
                     <path d="M2 4l6 3 6-3M8 7v8" stroke="currentColor" strokeWidth="1.3" />
                   </svg>
                 ) : (
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path
                       d="M3 13 8 3l5 10M5 9h6"
                       stroke="currentColor"
@@ -412,7 +414,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
                 {m === 'extruded' ? 'Construido' : 'Líneas'}
               </button>
             ))}
-          </div>
+          </fieldset>
 
           {(
             [
@@ -429,6 +431,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
               onClick={() => (setter as React.Dispatch<React.SetStateAction<boolean>>)(!active)}
               className="cc-viewer-chip"
               data-active={active}
+              aria-pressed={active}
               style={{ ['--_chip-c' as string]: color }}
             >
               <span className="cc-viewer-chip-swatch" style={{ ['--_chip-c' as string]: color }} />
@@ -442,10 +445,11 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
             onClick={() => setShowGrid(!showGrid)}
             className="cc-viewer-chip"
             data-active={showGrid}
+            aria-pressed={showGrid}
             style={{ ['--_chip-c' as string]: '#64748b' }}
             title="Mostrar grilla base"
           >
-            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden>
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path
                 d="M2 2h12v12H2V2Zm0 4h12M2 10h12M6 2v12M10 2v12"
                 stroke="currentColor"
@@ -458,13 +462,9 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
           {sortedLevels.length > 0 && (
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
               <span className="cc-label-mono text-[9.5px]">Niveles</span>
-              <button
-                type="button"
-                className="font-semibold text-cc-cyan-600 text-[11px] hover:underline dark:text-cc-cyan-400"
-                onClick={toggleAllLevels}
-              >
+              <Button variant="link" size="xs" className="text-[11px]" onClick={toggleAllLevels}>
                 {activeLevels.length === sortedLevels.length ? 'Ninguno' : 'Todos'}
-              </button>
+              </Button>
               <div className="flex flex-wrap gap-0.5">
                 {sortedLevels.map((l) => {
                   const isOn = activeLevels.includes(l.id)
@@ -479,6 +479,7 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
                       }
                       className="cc-viewer-level"
                       data-active={isOn}
+                      aria-pressed={isOn}
                       title={`z = ${l.elevation.toFixed(2)} m`}
                     >
                       {l.name}
@@ -492,15 +493,13 @@ export function ModelViewer3D({ geometry }: { geometry: RevisionGeometry }) {
 
         <div className="cc-viewer-stage">
           {!plotlyReady && (
-            <div className="absolute inset-0 flex items-center justify-center text-sm text-cc-gray-500">
+            <div className="absolute inset-0 flex items-center justify-center text-sm text-fg-muted">
               Cargando visor 3D…
             </div>
           )}
           <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
           {plotlyReady && showHint && !selected && (
-            <div className="cc-viewer-hint">
-              💡 Click en un elemento para ver sus propiedades
-            </div>
+            <div className="cc-viewer-hint">💡 Click en un elemento para ver sus propiedades</div>
           )}
         </div>
       </div>
@@ -540,11 +539,9 @@ function ElementInspector({
   const ni = element.node_i_id ? nodeById.get(element.node_i_id) : undefined
   const nj = element.node_j_id ? nodeById.get(element.node_j_id) : undefined
   const length =
-    ni && nj
-      ? Math.sqrt((nj.x - ni.x) ** 2 + (nj.y - ni.y) ** 2 + (nj.z - ni.z) ** 2)
-      : null
-  const b = pickNumber(geo.base ?? geo.width, NaN)
-  const h = pickNumber(geo.height ?? geo.depth, NaN)
+    ni && nj ? Math.sqrt((nj.x - ni.x) ** 2 + (nj.y - ni.y) ** 2 + (nj.z - ni.z) ** 2) : null
+  const b = pickNumber(geo.base ?? geo.width, Number.NaN)
+  const h = pickNumber(geo.height ?? geo.depth, Number.NaN)
   const designSection = props.design_section ?? props.section
   const material = props.material
   const kindColor = KIND_COLOR[element.kind] ?? '#94a3b8'
@@ -568,16 +565,19 @@ function ElementInspector({
           className="cc-inspector-close"
           onClick={onClose}
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
-            <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="m4 4 8 8M12 4l-8 8"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
           </svg>
         </button>
       </header>
 
       <div className="space-y-0">
-        {designSection != null && (
-          <Prop k="Sección" v={String(designSection)} />
-        )}
+        {designSection != null && <Prop k="Sección" v={String(designSection)} />}
         {material != null && <Prop k="Material" v={String(material)} />}
         {levelName && <Prop k="Nivel" v={levelName} />}
         {length !== null && <Prop k="Longitud" v={`${length.toFixed(2)} m`} />}
@@ -636,24 +636,24 @@ function NodeRow({ label, node }: { label: string; node: GeomNode }) {
 function KindGlyph({ kind }: { kind: string }) {
   if (kind === 'column')
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <rect x="6" y="2" width="4" height="12" stroke="currentColor" strokeWidth="1.4" />
       </svg>
     )
   if (kind === 'beam' || kind === 'joist')
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <rect x="2" y="6" width="12" height="4" stroke="currentColor" strokeWidth="1.4" />
       </svg>
     )
   if (kind === 'wall')
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path d="M3 3h10v10H3V3Zm0 5h10M8 3v10" stroke="currentColor" strokeWidth="1.2" />
       </svg>
     )
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <rect x="2" y="2" width="12" height="12" stroke="currentColor" strokeWidth="1.3" />
     </svg>
   )

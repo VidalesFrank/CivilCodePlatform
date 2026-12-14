@@ -26,11 +26,12 @@ function apply(theme: ThemeMode) {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>('light')
+  // Por defecto sigue al sistema, igual que el script anti-parpadeo de layout.tsx
+  const [theme, setThemeState] = useState<ThemeMode>('system')
   const [resolved, setResolved] = useState<'light' | 'dark'>('light')
 
   useEffect(() => {
-    let initial: ThemeMode = 'light'
+    let initial: ThemeMode = 'system'
     try {
       const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null
       if (saved === 'light' || saved === 'dark' || saved === 'system') initial = saved
@@ -65,7 +66,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setResolved(t === 'system' ? resolveSystem() : t)
   }, [])
 
-  return <ThemeContext.Provider value={{ theme, resolved, setTheme }}>{children}</ThemeContext.Provider>
+  return (
+    <ThemeContext.Provider value={{ theme, resolved, setTheme }}>{children}</ThemeContext.Provider>
+  )
 }
 
 const NOOP_CTX: ThemeCtx = {

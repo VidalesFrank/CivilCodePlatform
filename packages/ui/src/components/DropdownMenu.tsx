@@ -79,7 +79,7 @@ export function DropdownMenuContent({
     <div
       role="menu"
       className={cn(
-        'absolute z-50 mt-1 min-w-[10rem] rounded-md border border-cc-gray-200 bg-white p-1 shadow-lg dark:border-cc-navy-700 dark:bg-cc-navy-900',
+        'absolute z-50 mt-1 min-w-[10rem] rounded-lg border border-line bg-surface p-1 text-fg shadow-[0_16px_40px_-16px_rgba(15,23,42,0.35)]',
         align === 'end' ? 'right-0 top-full' : 'left-0 top-full',
         className,
       )}
@@ -108,7 +108,7 @@ export function DropdownMenuItem({
         setOpen(false)
       }}
       className={cn(
-        'flex w-full items-center rounded px-2 py-1.5 text-cc-gray-700 text-sm hover:bg-cc-gray-100 dark:text-cc-gray-200 dark:hover:bg-cc-navy-800',
+        'flex w-full items-center rounded-md px-2 py-1.5 text-fg-secondary text-sm hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:outline-none',
         className,
       )}
     >
@@ -118,5 +118,5 @@ export function DropdownMenuItem({
 }
 
 export function DropdownMenuSeparator() {
-  return <div className="my-1 h-px bg-cc-gray-200 dark:bg-cc-navy-700" />
+  return <div className="my-1 h-px bg-line" />
 }

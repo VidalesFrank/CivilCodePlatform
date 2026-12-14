@@ -1,8 +1,20 @@
 'use client'
 
-import { ApiError, buildings as buildingsApi, type GeomLevel } from '@/lib/api'
-import { Badge, Button, Card, CardContent, Label, Select } from '@civilcode/ui'
+import { ApiError, type GeomLevel, buildings as buildingsApi } from '@/lib/api'
+import { Alert, Badge, Button, Card, CardContent, Label, Select } from '@civilcode/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendiente',
+  queued: 'En cola',
+  running: 'En curso',
+  completed: 'Completado',
+  completed_with_warnings: 'Con advertencias',
+  failed: 'Falló',
+}
+function statusLabel(status: string): string {
+  return STATUS_LABEL[status] ?? status
+}
 
 type AnyDesign = {
   id: string
@@ -24,11 +36,7 @@ export interface SimpleDesignPanelProps {
   description: string
   elementKinds: string[]
   listDesigns: (buildingId: string, revisionId: string) => Promise<AnyDesign[]>
-  dispatchByLevel: (
-    buildingId: string,
-    revisionId: string,
-    levelId: string,
-  ) => Promise<AnyDesign>
+  dispatchByLevel: (buildingId: string, revisionId: string, levelId: string) => Promise<AnyDesign>
   emptyLevelMessage?: string
 }
 
@@ -113,19 +121,17 @@ export function SimpleDesignPanel({
   return (
     <div className="space-y-3">
       <div>
-        <p className="font-medium text-cc-gray-900 text-sm dark:text-white">{title}</p>
-        <p className="text-cc-gray-500 text-xs">{description}</p>
+        <p className="font-medium text-fg text-sm">{title}</p>
+        <p className="text-fg-muted text-xs">{description}</p>
       </div>
 
-      {error && (
-        <p className="rounded-md bg-cc-danger-100 px-3 py-2 text-cc-danger-600 text-sm">{error}</p>
-      )}
+      {error && <Alert variant="danger">{error}</Alert>}
 
       {loading ? (
-        <p className="text-cc-gray-500 text-sm">Cargando niveles…</p>
+        <p className="text-fg-muted text-sm">Cargando niveles…</p>
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-3 rounded-md border border-cc-gray-200 bg-cc-gray-50 p-3 dark:border-cc-navy-700 dark:bg-cc-navy-800/50">
+          <div className="flex flex-wrap items-end gap-3 rounded-md border border-line bg-surface-2 p-3">
             <div className="min-w-[14rem]">
               <Label htmlFor={`${title}-level`}>Nivel a diseñar</Label>
               <Select
@@ -143,14 +149,12 @@ export function SimpleDesignPanel({
               </Select>
             </div>
             <Button size="sm" variant="primary" onClick={onRun} loading={working}>
-              Dispatcher con parámetros por defecto
+              Diseñar con parámetros por defecto
             </Button>
           </div>
 
           {emptyLevelMessage && designs.length === 0 && (
-            <p className="text-cc-gray-500 text-xs italic">
-              {emptyLevelMessage}
-            </p>
+            <p className="text-fg-muted text-xs italic">{emptyLevelMessage}</p>
           )}
 
           {designs.length === 0 ? null : (
@@ -191,14 +195,14 @@ function DesignRow({ design }: { design: AnyDesign }) {
       <CardContent className="pt-4">
         <div className="flex items-center justify-between">
           <div>
-            <p className="font-medium text-cc-gray-900 text-sm dark:text-white">
-              {design.name} · <Badge variant={statusVariant}>{design.status}</Badge>
+            <p className="font-medium text-fg text-sm">
+              {design.name} · <Badge variant={statusVariant}>{statusLabel(design.status)}</Badge>
             </p>
-            <p className="text-cc-gray-500 text-xs">
+            <p className="text-fg-muted text-xs">
               {dt(design.created_at)}
               {' · '}
               {design.element_ids.length} elementos
-              {summary?.total_warnings != null && ` · ${summary.total_warnings} warnings`}
+              {summary?.total_warnings != null && ` · ${summary.total_warnings} advertencias`}
             </p>
           </div>
           {canExpand && (
@@ -209,26 +213,26 @@ function DesignRow({ design }: { design: AnyDesign }) {
         </div>
 
         {design.status === 'failed' && design.log && (
-          <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-cc-danger-100 px-2 py-1 text-cc-danger-600 text-xs">
+          <pre className="mt-2 max-h-40 overflow-auto rounded-md border border-cc-danger-500/30 bg-cc-danger-500/8 px-2 py-1 text-cc-danger-700 text-xs dark:text-cc-danger-500">
             {design.log}
           </pre>
         )}
 
         {expanded && summary && (
-          <div className="mt-4 space-y-3 border-cc-gray-200 border-t pt-4 dark:border-cc-navy-700">
+          <div className="mt-4 space-y-3 border-line border-t pt-4">
             <div className="grid gap-2 md:grid-cols-3">
               <Metric label="Elementos" value={summary.n_elements ?? 0} />
               <Metric
-                label="Sin warnings"
+                label="Sin advertencias"
                 value={`${summary.n_elements_ok ?? 0}/${summary.n_elements ?? 0}`}
               />
-              <Metric label="Warnings total" value={summary.total_warnings ?? 0} />
+              <Metric label="Advertencias" value={summary.total_warnings ?? 0} />
             </div>
-            <details className="rounded-md border border-cc-gray-200 p-3 text-xs dark:border-cc-navy-700">
-              <summary className="cursor-pointer font-medium text-cc-gray-700 dark:text-cc-gray-200">
+            <details className="rounded-md border border-line p-3 text-xs">
+              <summary className="cursor-pointer font-medium text-fg-secondary">
                 Ver resultado crudo (JSON)
               </summary>
-              <pre className="mt-2 max-h-96 overflow-auto text-[11px] text-cc-gray-600 dark:text-cc-gray-300">
+              <pre className="mt-2 max-h-96 overflow-auto text-[11px] text-fg-secondary">
                 {JSON.stringify(summary, null, 2)}
               </pre>
             </details>
@@ -241,9 +245,9 @@ function DesignRow({ design }: { design: AnyDesign }) {
 
 function Metric({ label, value }: { label: string; value: number | string }) {
   return (
-    <div className="rounded-md border border-cc-gray-200 bg-white px-3 py-2 dark:border-cc-navy-700 dark:bg-cc-navy-900">
-      <p className="text-cc-gray-500 text-[10px] uppercase tracking-wide">{label}</p>
-      <p className="font-semibold text-cc-gray-900 text-sm dark:text-white">{value}</p>
+    <div className="rounded-md border border-line bg-surface px-3 py-2">
+      <p className="text-fg-muted text-[10px] uppercase tracking-wide">{label}</p>
+      <p className="font-semibold text-fg text-sm">{value}</p>
     </div>
   )
 }

@@ -27,10 +27,13 @@ export function useToast(): ToastContextValue {
 }
 
 const VARIANT_CLASS: Record<ToastVariant, string> = {
-  default: 'border-cc-gray-200 bg-white text-cc-gray-900 dark:border-cc-navy-700 dark:bg-cc-navy-900 dark:text-white',
-  success: 'border-cc-success-200 bg-cc-success-50 text-cc-success-900',
-  danger: 'border-cc-danger-200 bg-cc-danger-50 text-cc-danger-900',
-  warning: 'border-cc-warn-200 bg-cc-warn-50 text-cc-warn-900',
+  default: 'border-line bg-surface text-fg',
+  success:
+    'border-cc-success-200 bg-cc-success-50 text-cc-success-900 dark:border-cc-success-500/40 dark:bg-cc-navy-900 dark:text-cc-success-500',
+  danger:
+    'border-cc-danger-200 bg-cc-danger-50 text-cc-danger-900 dark:border-cc-danger-500/40 dark:bg-cc-navy-900 dark:text-cc-danger-500',
+  warning:
+    'border-cc-warn-200 bg-cc-warn-50 text-cc-warn-900 dark:border-cc-warn-500/40 dark:bg-cc-navy-900 dark:text-cc-warn-500',
 }
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -62,9 +65,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             className={cn(
-              'pointer-events-auto w-80 rounded-md border px-3 py-2 shadow-lg',
+              'pointer-events-auto w-80 rounded-lg border px-3.5 py-2.5 shadow-lg',
               VARIANT_CLASS[t.variant ?? 'default'],
             )}
+            // biome-ignore lint/a11y/useSemanticElements: región de aviso, no un resultado de formulario
             role="status"
           >
             {t.title && <p className="font-medium text-sm">{t.title}</p>}

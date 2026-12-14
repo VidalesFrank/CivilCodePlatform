@@ -184,8 +184,8 @@ export function ColumnStackElevation({
       const xx: number[] = []
       const yy: number[] = []
       for (const y of ys) {
-        xx.push(x1, x2, NaN)
-        yy.push(y, y, NaN)
+        xx.push(x1, x2, Number.NaN)
+        yy.push(y, y, Number.NaN)
       }
       traces.push({
         type: 'scatter',
@@ -238,15 +238,24 @@ export function ColumnStackElevation({
       },
       { responsive: true, displayModeBar: true, displaylogo: false },
     )
-  }, [plotlyReady, stackId, totalHeightM, bCm, hCm, storyHeightsM, storyLabels, continuousBar, continuousCount, stirrupBands, commercialPieces])
+  }, [
+    plotlyReady,
+    stackId,
+    totalHeightM,
+    bCm,
+    hCm,
+    storyHeightsM,
+    storyLabels,
+    continuousBar,
+    continuousCount,
+    stirrupBands,
+    commercialPieces,
+  ])
 
   return (
-    <div
-      className="relative rounded-md border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900"
-      style={{ height }}
-    >
+    <div className="relative rounded-md border border-line bg-surface" style={{ height }}>
       {!plotlyReady && (
-        <div className="absolute inset-0 flex items-center justify-center text-sm text-cc-gray-500">
+        <div className="absolute inset-0 flex items-center justify-center text-sm text-fg-muted">
           Cargando alzado…
         </div>
       )}

@@ -1,6 +1,7 @@
 'use client'
 
 import { ModuleHub } from '@/components/shell/ModuleHub'
+import { MODULE_ACCENT } from '@/lib/module-accents'
 import { FootingIcon } from '@civilcode/icons'
 
 export default function FootingsPage() {
@@ -11,7 +12,7 @@ export default function FootingsPage() {
       tagline="Predimensionado cuadrado por q_adm_net, peralte iterativo por punzonamiento (C.22.6.5), cortante one-way a d de cara, flexión cara columna y ρ mínimo por retracción."
       status="ready"
       phase="Fase 3e · listo"
-      accent="#8b5cf6"
+      accent={MODULE_ACCENT.footings}
       Icon={FootingIcon}
       openTab="model"
       highlights={[

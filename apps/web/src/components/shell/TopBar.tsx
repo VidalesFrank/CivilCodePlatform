@@ -14,7 +14,10 @@ import {
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { BrandLockup, BrandMark } from './BrandLogo'
 import { CommandPalette } from './CommandPalette'
+import { OrgSelector } from './OrgSelector'
+import { ThemeToggle } from './ThemeToggle'
 import {
   BellIcon,
   ChevronLeftIcon,
@@ -25,8 +28,6 @@ import {
   SettingsIcon,
   UsersIcon,
 } from './nav-icons'
-import { OrgSelector } from './OrgSelector'
-import { ThemeToggle } from './ThemeToggle'
 
 function getInitials(fullName: string | undefined): string {
   if (!fullName) return '??'
@@ -85,7 +86,7 @@ export function TopBar({ onMenuClick, onSidebarToggle, sidebarCollapsed }: TopBa
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-cc-gray-200 border-b px-3 sm:px-4 dark:border-cc-navy-700 cc-glass">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-line border-b bg-surface/85 px-3 backdrop-blur-md sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
@@ -111,16 +112,11 @@ export function TopBar({ onMenuClick, onSidebarToggle, sidebarCollapsed }: TopBa
             href="/dashboard"
             className="flex items-center gap-2.5 truncate rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 focus-visible:ring-offset-1"
           >
-            <span className="cc-logo-badge" aria-hidden>CC</span>
-            <span className="truncate font-semibold text-cc-navy-900 text-[15px] tracking-tight dark:text-white">
-              CivilCode <span className="text-cc-cyan-600 dark:text-cc-cyan-400">Studio</span>
-            </span>
+            <BrandLockup size={28} className="hidden sm:inline-flex" />
+            <BrandMark size={28} className="sm:hidden" alt="CivilCode Studio" />
           </Link>
 
-          <span
-            aria-hidden
-            className="mx-1 hidden h-6 w-px bg-cc-gray-200 lg:inline-block dark:bg-cc-navy-700"
-          />
+          <span aria-hidden className="mx-1 hidden h-6 w-px bg-line lg:inline-block" />
 
           <div className="hidden lg:block">
             <OrgSelector />
@@ -156,15 +152,11 @@ export function TopBar({ onMenuClick, onSidebarToggle, sidebarCollapsed }: TopBa
             className="cc-icon-btn"
             aria-label="Notificaciones"
             title="Notificaciones (próximamente)"
-            style={{ ['--_dot-ring' as string]: 'transparent' }}
           >
             <BellIcon size={17} />
           </button>
 
-          <span
-            aria-hidden
-            className="mx-0.5 hidden h-6 w-px bg-cc-gray-200 sm:inline-block dark:bg-cc-navy-700"
-          />
+          <span aria-hidden className="mx-0.5 hidden h-6 w-px bg-line sm:inline-block" />
 
           {loading ? (
             <Skeleton className="h-9 w-9 rounded-full" />
@@ -174,7 +166,7 @@ export function TopBar({ onMenuClick, onSidebarToggle, sidebarCollapsed }: TopBa
                 <button
                   type="button"
                   aria-label="Menú de usuario"
-                  className="flex items-center gap-2 rounded-md p-1 hover:bg-cc-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500 dark:hover:bg-cc-navy-800"
+                  className="flex items-center gap-2 rounded-md p-1 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-cyan-500"
                 >
                   <Avatar>
                     <AvatarFallback>{getInitials(user?.full_name)}</AvatarFallback>
@@ -187,10 +179,10 @@ export function TopBar({ onMenuClick, onSidebarToggle, sidebarCollapsed }: TopBa
                     <AvatarFallback>{getInitials(user?.full_name)}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-cc-gray-900 text-sm dark:text-white">
+                    <p className="truncate font-medium text-fg text-sm">
                       {user?.full_name ?? 'Usuario'}
                     </p>
-                    <p className="truncate text-cc-gray-500 text-xs">{user?.email ?? '—'}</p>
+                    <p className="truncate text-fg-muted text-xs">{user?.email ?? '—'}</p>
                   </div>
                 </div>
                 <DropdownMenuSeparator />
@@ -211,7 +203,7 @@ export function TopBar({ onMenuClick, onSidebarToggle, sidebarCollapsed }: TopBa
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={onLogout}
-                  className="flex items-center gap-2 text-cc-danger-600 hover:bg-cc-danger-100 dark:hover:bg-cc-danger-600/10"
+                  className="flex items-center gap-2 text-cc-danger-600 hover:bg-cc-danger-500/10 hover:text-cc-danger-600 dark:text-cc-danger-500"
                 >
                   <LogOutIcon size={15} />
                   Cerrar sesión

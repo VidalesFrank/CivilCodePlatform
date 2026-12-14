@@ -6,7 +6,7 @@ export const Avatar = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTML
     <div
       ref={ref}
       className={cn(
-        'relative flex h-9 w-9 shrink-0 overflow-hidden rounded-full bg-cc-gray-100 dark:bg-cc-navy-700',
+        'relative flex h-9 w-9 shrink-0 overflow-hidden rounded-full bg-gradient-to-br from-cc-cyan-500/20 to-cc-blue-600/25 ring-1 ring-line',
         className,
       )}
       {...props}
@@ -20,7 +20,12 @@ export const AvatarImage = React.forwardRef<
   React.ImgHTMLAttributes<HTMLImageElement>
 >(({ className, alt, ...props }, ref) => (
   // biome-ignore lint/a11y/useAltText: alt is passed through
-  <img ref={ref} alt={alt} className={cn('aspect-square h-full w-full object-cover', className)} {...props} />
+  <img
+    ref={ref}
+    alt={alt}
+    className={cn('aspect-square h-full w-full object-cover', className)}
+    {...props}
+  />
 ))
 AvatarImage.displayName = 'AvatarImage'
 
@@ -31,7 +36,7 @@ export const AvatarFallback = React.forwardRef<
   <span
     ref={ref}
     className={cn(
-      'flex h-full w-full items-center justify-center text-sm font-medium text-cc-gray-700 dark:text-cc-gray-200',
+      'flex h-full w-full items-center justify-center font-semibold text-accent text-xs',
       className,
     )}
     {...props}

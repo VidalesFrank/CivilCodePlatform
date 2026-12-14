@@ -7,14 +7,7 @@ import { Avatar, AvatarFallback, cn } from '@civilcode/ui'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { type ComponentType, useEffect, useState } from 'react'
-import {
-  FolderIcon,
-  HomeIcon,
-  LogOutIcon,
-  SettingsIcon,
-  SparkleIcon,
-  UsersIcon,
-} from './nav-icons'
+import { FolderIcon, HomeIcon, LogOutIcon, SettingsIcon, SparkleIcon, UsersIcon } from './nav-icons'
 
 interface NavItem {
   href: string
@@ -83,7 +76,10 @@ export function Sidebar({ open = false, onClose, collapsed = false }: SidebarPro
   const [user, setUser] = useState<UserPublic | null>(null)
 
   useEffect(() => {
-    auth.me().then(setUser).catch(() => setUser(null))
+    auth
+      .me()
+      .then(setUser)
+      .catch(() => setUser(null))
   }, [])
 
   const content = (
@@ -92,12 +88,7 @@ export function Sidebar({ open = false, onClose, collapsed = false }: SidebarPro
         {SECTIONS.map((section, i) => (
           <div key={section.label} className={cn(i > 0 && !collapsed && 'mt-2')}>
             {!collapsed && <div className="cc-sidebar-section-label">{section.label}</div>}
-            {collapsed && i > 0 && (
-              <div
-                aria-hidden
-                className="mx-3 my-2 h-px bg-cc-gray-200 dark:bg-cc-navy-700"
-              />
-            )}
+            {collapsed && i > 0 && <div aria-hidden className="mx-3 my-2 h-px bg-line" />}
             {section.items.map(({ href, label, Icon, badge }) => {
               const active = isActive(pathname, href)
               return (
@@ -154,7 +145,7 @@ export function Sidebar({ open = false, onClose, collapsed = false }: SidebarPro
       {/* Desktop: fixed sidebar */}
       <aside
         className={cn(
-          'hidden flex-col border-cc-gray-200 border-r bg-white md:flex dark:border-cc-navy-700 dark:bg-cc-navy-900',
+          'hidden flex-col border-line border-r bg-surface md:flex',
           'transition-[width] duration-200',
           collapsed ? 'w-16' : 'w-64',
         )}
@@ -172,7 +163,7 @@ export function Sidebar({ open = false, onClose, collapsed = false }: SidebarPro
             className="fixed inset-0 z-40 bg-black/50 md:hidden"
           />
           <aside
-            className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-cc-gray-200 border-r bg-white md:hidden dark:border-cc-navy-700 dark:bg-cc-navy-900"
+            className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-line border-r bg-surface md:hidden"
             aria-label="Menú móvil"
           >
             {content}

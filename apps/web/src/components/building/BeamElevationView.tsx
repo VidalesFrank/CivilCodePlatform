@@ -274,12 +274,9 @@ export function BeamElevationView({
   }, [plotlyReady, layout, supports_m])
 
   return (
-    <div
-      className="relative rounded-md border border-cc-gray-200 bg-white dark:border-cc-navy-700 dark:bg-cc-navy-900"
-      style={{ height: 180 }}
-    >
+    <div className="relative rounded-md border border-line bg-surface" style={{ height: 180 }}>
       {!plotlyReady && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs text-cc-gray-400">
+        <div className="absolute inset-0 flex items-center justify-center text-xs text-fg-subtle">
           Cargando alzado…
         </div>
       )}
@@ -374,9 +371,9 @@ export function CrossSection({
           rx={2}
         />
         {/* Top bars */}
-        {topX.map((x, i) => (
+        {topX.map((x) => (
           <circle
-            key={`t${i}`}
+            key={`t${x}`}
             cx={sx(x)}
             cy={sy(yTop)}
             r={sr(dbTop)}
@@ -386,9 +383,9 @@ export function CrossSection({
           />
         ))}
         {/* Bot bars */}
-        {botX.map((x, i) => (
+        {botX.map((x) => (
           <circle
-            key={`b${i}`}
+            key={`b${x}`}
             cx={sx(x)}
             cy={sy(yBot)}
             r={sr(dbBot)}
@@ -398,9 +395,9 @@ export function CrossSection({
           />
         ))}
       </svg>
-      <div className="text-center text-[11px] text-cc-gray-600 dark:text-cc-gray-300">
+      <div className="text-center text-[11px] text-fg-secondary">
         <p className="font-semibold">{label}</p>
-        <p className="font-mono text-[10px] text-cc-gray-500">
+        <p className="font-mono text-[10px] text-fg-muted">
           {b_cm.toFixed(0)}×{h_cm.toFixed(0)} cm
         </p>
         <p className="font-mono text-[10px]">
