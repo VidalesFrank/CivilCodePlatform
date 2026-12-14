@@ -12,8 +12,10 @@ Diseño interno (B.2.4.2). De las combinaciones con H, B.2.4-2 (1.6H) y B.2.4-7 
 lo traen; B.2.4-5 (1.2D + 1.0E + 1.0L) NO incluye H (verificado contra el texto oficial, 2026-12-14),
 y B.2.4.2.5 solo regula H en B.2.4-6/-7 (factor 0 si H neutraliza W o E; aquí el empuje activo suma
 con E, así que B.2.4-7 conserva 1.6H). El caso sísmico con empuje estático lo cubre B.2.4-7.
-Por defecto se aplica B.2.4-5 literal (γH = 0); `company["rw_b245_gamma_H"]` permite sumar γH·H a
-B.2.4-5 como criterio [EMPRESA] (p. ej. 1.6, práctica tipo ASCE 7: H con 1.6 donde suma). La reacción del suelo
+Por defecto B.2.4-5 se usa CON 1.6H: criterio [EMPRESA] más estricto que la NSR-10 (decisión del
+ingeniero, 2026-12-14). El empuje estático siempre existe y no puede faltar cuando actúa el incremento
+sísmico ΔPae (va en E); ASCE 7-10 y posteriores incluyen H con 1.6 donde suma. `company["rw_b245_gamma_H"]`
+lo cambia; 0.0 = B.2.4-5 literal de la NSR-10 (sin H). La reacción del suelo
 se obtiene de las MISMAS cargas mayoradas (corrige B-M6) y en distribución triangular se reparte
 sobre la longitud de contacto 3·(B/2 − e), no sobre B.
 """
@@ -58,18 +60,19 @@ SERVICE_STATIC = Combo("Servicio estático", 1.0, 1.0, True, 1.0, 0.0, "H.6")
 SERVICE_SEISMIC = Combo("Servicio sísmico", 1.0, 1.0, True, 1.0, 1.0, "H.6")
 
 
-B245_GAMMA_H_NSR10 = 0.0  # B.2.4-5 = 1.2D + 1.0E + 1.0L: sin H
+B245_GAMMA_H_NSR10 = 0.0  # B.2.4-5 literal = 1.2D + 1.0E + 1.0L: sin H
+B245_GAMMA_H_DEFAULT = 1.6  # [EMPRESA] decisión del ingeniero: B.2.4-5 + 1.6H
 
 
 def b245_gamma_h(company: dict[str, object] | None) -> float:
-    """Factor de H en B.2.4-5: 0.0 (NSR-10) salvo `company["rw_b245_gamma_H"]` [EMPRESA]."""
-    g = float((company or {}).get("rw_b245_gamma_H", B245_GAMMA_H_NSR10))  # type: ignore[arg-type]
+    """Factor de H en B.2.4-5: 1.6 por defecto [EMPRESA]; `company["rw_b245_gamma_H"]` = 0 da la NSR-10 literal."""
+    g = float((company or {}).get("rw_b245_gamma_H", B245_GAMMA_H_DEFAULT))  # type: ignore[arg-type]
     if g < 0:
         raise ValueError(f"rw_b245_gamma_H = {g} < 0")
     return g
 
 
-def ultimate_combos(seismic: bool, gamma_h_b245: float = B245_GAMMA_H_NSR10) -> list[Combo]:
+def ultimate_combos(seismic: bool, gamma_h_b245: float = B245_GAMMA_H_DEFAULT) -> list[Combo]:
     out = [
         Combo("1.2D+1.6L+1.6H", 1.2, 1.6, True, 1.6, 0.0, "B.2.4-2"),
         Combo("1.2D+1.6L(lat)+1.6H", 1.2, 1.6, False, 1.6, 0.0, "B.2.4-2 (L fuera del talón)"),
@@ -77,7 +80,8 @@ def ultimate_combos(seismic: bool, gamma_h_b245: float = B245_GAMMA_H_NSR10) -> 
     if seismic:
         g = gamma_h_b245
         h = f"+{g:g}H" if g > 0 else ""
-        cl = "B.2.4-5" if g == B245_GAMMA_H_NSR10 else f"B.2.4-5 + {g:g}H [EMPRESA] rw_b245_gamma_H (NSR-10: sin H)"
+        cl = ("B.2.4-5" if g == B245_GAMMA_H_NSR10
+              else f"B.2.4-5 + {g:g}H [EMPRESA] rw_b245_gamma_H (NSR-10 literal: sin H)")
         out += [
             Combo(f"1.2D+1.0L{h}+1.0E", 1.2, 1.0, True, g, 1.0, cl),
             Combo(f"1.2D+1.0L(lat){h}+1.0E", 1.2, 1.0, False, g, 1.0, f"{cl} (L fuera del talón)"),

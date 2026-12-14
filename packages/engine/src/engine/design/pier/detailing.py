@@ -104,10 +104,11 @@ def longitudinal_checks(geom: PierGeometry, reinf: PierReinforcement, level: Dis
 # --------------------------------------------------------------------------- confinamiento
 
 
-def conf_zone_required_m(geom: PierGeometry, level: Dissipation, hinge: bool | None = None) -> Calc:
+def conf_zone_required_m(geom: PierGeometry, level: Dissipation, hinge: bool | None = None,
+                         light_exempt: bool = False) -> Calc:
     """Zona superior: max(Tabla C.15.11-1, C.21.12.4.4(a)(b) si el nivel la exige, zona de rótula) ≤ L."""
-    R = rules(level)
-    H = hinge_rules(level, hinge)
+    R = rules(level, light_exempt)
+    H = hinge_rules(level, hinge, light_exempt)
     terms: list[tuple[float, str, str]] = [(R.top_len_m, f"Tabla {R.top_len_m:.2f}", R.top_clause)]
     if R.seismic_zone_k_D is not None and R.seismic_zone_abs_m is not None:
         v = max(R.seismic_zone_k_D * geom.D_m, R.seismic_zone_abs_m) + geom.unsupported_length_m
@@ -138,13 +139,13 @@ def rho_s_provided(geom: PierGeometry, tie: Bar, s_mm: float, cover_mm: float) -
 
 
 def rho_s_required(geom: PierGeometry, mat: Materials, level: Dissipation, kind: TransverseKind, cover_mm: float,
-                   in_zone: bool, hinge: bool | None = None) -> Calc | None:
+                   in_zone: bool, hinge: bool | None = None, light_exempt: bool = False) -> Calc | None:
     _, Ach = core_areas(geom, cover_mm)
     Ag = geom.Ag_mm2
     fc, fyt = mat.fc_MPa, mat.fyt
     r_a = 0.45 * (Ag / Ach - 1.0) * fc / fyt  # C.10-5
     spiral = kind == TransverseKind.SPIRAL
-    H = hinge_rules(level, hinge) if in_zone else None
+    H = hinge_rules(level, hinge, light_exempt) if in_zone else None
     parts: list[tuple[float, str]] = []
     clause = "C.10.9.3"
     if spiral or (H is not None and H.c10_5_for_hoops):
@@ -163,10 +164,10 @@ def hx_mm(geom: PierGeometry, n: int, b: Bar, tie: Bar, cover_mm: float) -> floa
 
 
 def pitch_max_zone(geom: PierGeometry, level: Dissipation, b: Bar, tie: Bar, n: int, cover_mm: float,
-                   hinge: bool | None = None) -> Calc:
+                   hinge: bool | None = None, light_exempt: bool = False) -> Calc:
     """Separación máxima en la zona superior: la de la Tabla y, con rótula, so del C.21 del nivel."""
-    R = rules(level)
-    H = hinge_rules(level, hinge)
+    R = rules(level, light_exempt)
+    H = hinge_rules(level, hinge, light_exempt)
     D = geom.D_mm
     terms = [(R.top_s_max_mm, f"Tabla {R.top_s_max_mm:.0f}")]
     clause = R.top_clause
@@ -214,7 +215,7 @@ class ConfinementOutcome:
 
 def confinement_checks(geom: PierGeometry, mat: Materials, reinf: PierReinforcement, kind: TransverseKind,
                        level: Dissipation, cover_mm: float, prefix: str = "pier",
-                       hinge: bool | None = None) -> ConfinementOutcome:
+                       hinge: bool | None = None, light_exempt: bool = False) -> ConfinementOutcome:
     b, tie, n = reinf.main, reinf.tie, reinf.n_bars
     out: list[Check] = []
     trace: list[TraceStep] = []
@@ -222,31 +223,31 @@ def confinement_checks(geom: PierGeometry, mat: Materials, reinf: PierReinforcem
     out.append(min_check(f"{prefix}.conf.bar_size", nclause, f"Calibre mínimo del refuerzo transversal ({level})",
                          tie.number, nmin, unit="#", equation=f"{tie.label} ≥ #{nmin} (D = {geom.D_mm:.0f} mm)"))
     if kind == TransverseKind.HOOPS and reinf.hook is not None:
-        need, hclause = required_hook(level, hinge)
+        need, hclause = required_hook(level, hinge, light_exempt)
         h = standard_hook(tie, reinf.hook)
         out.append(min_check(f"{prefix}.conf.hook", hclause, f"Gancho de los aros ({level})",
                              1.0 if hook_satisfies(reinf.hook, need) else 0.0, 1.0,
                              equation=f"provisto {reinf.hook.value} (ext. {h.extension_mm:.0f} mm); "
                                       f"requerido ≥ {need.value}"))
 
-    zone = conf_zone_required_m(geom, level, hinge)
+    zone = conf_zone_required_m(geom, level, hinge, light_exempt)
     conf_prov = reinf.conf_length_m if reinf.conf_length_m is not None else zone.value
     out.append(min_check(f"{prefix}.conf.zone_length", zone.clause,
                          f"Longitud de la zona superior confinada ({level})", conf_prov, zone.value, unit="m",
                          equation=f"{zone.equation} = {zone.value:.2f} m; provista {conf_prov:.2f} m"))
     trace.append(TraceStep("Zona superior confinada", zone.clause, zone.equation, f"{zone.value:.2f} m"))
-    rs = rho_s_required(geom, mat, level, kind, cover_mm, in_zone=True, hinge=hinge)
+    rs = rho_s_required(geom, mat, level, kind, cover_mm, in_zone=True, hinge=hinge, light_exempt=light_exempt)
     if rs is not None:
         prov = rho_s_provided(geom, tie, reinf.pitch_conf_mm, cover_mm)
         out.append(min_check(f"{prefix}.conf.rho_s_zone", rs.clause, f"ρs en la zona superior ({level})", prov,
                              rs.value, equation=f"{rs.equation}; provisto Asp·π·Dc/(s·Ach) = {prov:.5f} "
                                                 f"(s = {reinf.pitch_conf_mm:.0f} mm)"))
-    pz = pitch_max_zone(geom, level, b, tie, n, cover_mm, hinge)
+    pz = pitch_max_zone(geom, level, b, tie, n, cover_mm, hinge, light_exempt)
     out.append(ratio_check(f"{prefix}.conf.pitch_zone", pz.clause, f"Separación en la zona superior ({level})",
                            reinf.pitch_conf_mm / pz.value, 1.0,
                            equation=f"s = {reinf.pitch_conf_mm:.0f} ≤ {pz.equation} = {pz.value:.0f} mm"))
     # resto de la zona armada
-    rs = rho_s_required(geom, mat, level, kind, cover_mm, in_zone=False, hinge=hinge)
+    rs = rho_s_required(geom, mat, level, kind, cover_mm, in_zone=False, hinge=hinge, light_exempt=light_exempt)
     if rs is not None:
         prov = rho_s_provided(geom, tie, reinf.pitch_mm, cover_mm)
         out.append(min_check(f"{prefix}.conf.rho_s", rs.clause, "ρs de la espiral (fuera de la zona superior)", prov,

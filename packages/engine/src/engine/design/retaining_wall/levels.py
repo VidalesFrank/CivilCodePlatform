@@ -36,7 +36,7 @@ class WallRules:
 _COMMON = dict(
     stability="Tabla H.6.9-1 (H.6.9): FS volcamiento 3.0/2.0, deslizamiento 1.6/1.05, e ≤ B/6 / B/4 "
               "— comparación exacta",
-    combos=("B.2.4.2: B.2.4-2 (1.6H), B.2.4-5 (sin H; [EMPRESA] rw_b245_gamma_H) y B.2.4-7 (1.6H, B.2.4.2.5); "
+    combos=("B.2.4.2: B.2.4-2 (1.6H), B.2.4-5 (+1.6H por defecto [EMPRESA] rw_b245_gamma_H; NSR-10 literal sin H) y B.2.4-7 (1.6H, B.2.4.2.5); "
             "E = ΔPae + inercias con kh (no se divide por R)"),
     phi_shear=0.75,
     phi_shear_clause="C.9.3.2.3 (C.9.3.4(a) aplica a muros del sistema sísmico, no a este muro)",

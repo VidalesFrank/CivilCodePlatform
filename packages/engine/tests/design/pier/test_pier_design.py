@@ -115,3 +115,21 @@ def test_esfuerzos_axiales_citan_c15113():
     c = {c.id: c for c in r.checks}["pier.axial.service_gravity"]
     assert "C.15.11.3" in c.clause
     assert c.value == pytest.approx(0.25 * 21 * 785398.2 / 1000 / 1500, rel=1e-4)
+
+
+@pytest.mark.parametrize(("lv", "zone", "trace_exencion", "aviso"), [
+    # DES exento (C.21.12.4.6): sin zona max(5D, 1.8) = 5.0 m ni rótula por defecto ⇒ Tabla 1.20 m
+    ("DES", 1.2, True, False),
+    # DMO/DMI: C.21.12 no rige ⇒ misma zona de la Tabla y un aviso de que la exención no cambia nada
+    ("DMO", 1.2, False, True),
+    ("DMI", 0.6, False, True),
+])
+def test_design_con_exencion_c211246(lv, zone, trace_exencion, aviso):
+    inp = PierInput(PierGeometry(1.0, 15.0), M21, ("S1", "S2"), ("U1", "U2"), geotech=GeotechParams(600, 40),
+                    transverse_kind=TransverseKind.HOOPS, light_building_exemption=True)
+    r = MODULE.design(inp, DS, DesignOptions(dissipation=Dissipation(lv)))
+    assert r.status in ("ok", "warn"), [c.id for c in r.checks if not c.passes]
+    assert r.reinforcement.conf_length_m == pytest.approx(zone)
+    assert any(t.clause == "C.21.12.4.6" for t in r.trace) is trace_exencion
+    assert any("C.21.12.4.6" in w for w in r.warnings) is aviso
+    assert "pier.conf.rho_s_zone" not in {c.id for c in r.checks}

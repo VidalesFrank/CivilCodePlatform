@@ -848,8 +848,9 @@ nodos CCC/CCT, **tensor por franja** con las barras dentro de la franja y anclaj
   longitud equivalente del geotecnista) o se exige un análisis p-y?
 - 20. ¿Se exige cortante por capacidad (Ve con Mpr) en pilas DES, como en columnas (C.21.6.5)?
 - 21. ~~ρmin por nivel~~ Resuelta con el texto oficial: Tabla C.15.11-1 (0.25 % DMI, 0.5 % DES/DMO).
-- 22. Rótula en la cabeza por defecto en DES (criterio CivilCode) y, en DMO con rótula declarada, la
-  longitud de zona max(5D, 1.8 m) por analogía con C.21.12.4.4: confirmar con el ingeniero.
-- 23. C.21.12.4.6 (pilotes de edificaciones de uno o dos pisos con muros de carga livianos, exentos
-  de C.21.12.4.4) no está implementada: el ingeniero puede declarar `head_plastic_hinge=False`, pero
-  la zona C.21.12.4.4 y el gancho sísmico siguen exigiéndose en DES.
+- 22. ~~Rótula por defecto en DES~~ Resuelta (ingeniero, 2026-12-14): **sí** por defecto en DES, como
+  el ACI 318-08 de origen (21.6.4.2 a 21.6.4.4) y CR21.12.4.4; se puede declarar `head_plastic_hinge=False`.
+  En DMO con rótula declarada se mantiene la zona max(5D, 1.8 m) por analogía.
+- 23. ~~C.21.12.4.6~~ Implementada (2026-12-14): `PierInput.light_building_exemption` (dato que declara
+  el ingeniero, nunca se supone). En DES quita la zona C.21.12.4.4, el gancho sísmico y la rótula por
+  defecto; la Tabla C.15.11-1 sigue rigiendo. En DMO/DMI no cambia nada (aviso).

@@ -105,11 +105,20 @@ def evaluate(inp: PierInput, reinf: PierReinforcement, demands: DemandSet, opts:
     kind = inp.transverse_kind
     cover = inp.cover_mm
     hinge = inp.head_plastic_hinge
+    exempt = inp.light_building_exemption  # C.21.12.4.6
     warnings: list[str] = list(extra_warnings)
     if hinge and rules(level).hinge is None:
         warnings.append(f"{level}: la Nota de la Tabla C.15.11-1 (rótula en la cabeza) no aplica a este nivel; "
                         "head_plastic_hinge se ignora")
+    if exempt and rules(level).seismic_zone_k_D is None:
+        warnings.append(f"{level}: la exención de C.21.12.4.6 solo afecta a DES (C.21.12 rige solo DES); "
+                        "no cambia nada en este nivel")
     trace: list[TraceStep] = list(extra_trace)
+    if exempt and rules(level).seismic_zone_k_D is not None:
+        trace.append(TraceStep(
+            "Exención C.21.12.4.6", "C.21.12.4.6",
+            "Edificación de uno o dos pisos con muros de carga de aporticamiento ligero (declarado por el ingeniero)",
+            "Sin refuerzo transversal de C.21.12.4.4/C.21.12.4.5; rige la Tabla C.15.11-1"))
     checks: list[Check] = []
 
     Ag = geom.Ag_mm2
@@ -142,7 +151,7 @@ def evaluate(inp: PierInput, reinf: PierReinforcement, demands: DemandSet, opts:
     # --- detallado y confinamiento por nivel
     checks.append(fc_check(mat, level))
     checks += longitudinal_checks(geom, reinf, level, cover, opts.aggregate_max_mm, company, kind=kind)
-    conf = confinement_checks(geom, mat, reinf, kind, level, cover, hinge=hinge)
+    conf = confinement_checks(geom, mat, reinf, kind, level, cover, hinge=hinge, light_exempt=exempt)
     checks += conf.checks
     trace += conf.trace
 
@@ -219,6 +228,7 @@ def design_transverse(inp: PierInput, reinf: PierReinforcement, factored: list[D
     spiral = kind == TransverseKind.SPIRAL
     step = float(opts.company.get("s_step_mm", 10.0 if spiral else 25.0))
     hinge = inp.head_plastic_hinge
+    exempt = inp.light_building_exemption  # C.21.12.4.6
     last: PierReinforcement | None = None
     for tie in _tie_set(inp, opts):
         s_min = 25.0 + tie.db_mm if spiral else float(opts.company.get("s_min_mm", 75.0))
@@ -228,12 +238,12 @@ def design_transverse(inp: PierInput, reinf: PierReinforcement, factored: list[D
         lim_zone: dict[str, float] = {}
         pg = pitch_max_general(geom, level, kind, reinf.main, tie)
         lim_mid[pg.clause] = pg.value
-        rs = rho_s_required(geom, mat, level, kind, cover, in_zone=False, hinge=hinge)
+        rs = rho_s_required(geom, mat, level, kind, cover, in_zone=False, hinge=hinge, light_exempt=exempt)
         if rs is not None:
             lim_mid[f"ρs {rs.clause}"] = tie.area_mm2 * math.pi * Dc / (rs.value * Ach)
-        pz = pitch_max_zone(geom, level, reinf.main, tie, reinf.n_bars, cover, hinge)
+        pz = pitch_max_zone(geom, level, reinf.main, tie, reinf.n_bars, cover, hinge, exempt)
         lim_zone[pz.clause] = pz.value
-        rz = rho_s_required(geom, mat, level, kind, cover, in_zone=True, hinge=hinge)
+        rz = rho_s_required(geom, mat, level, kind, cover, in_zone=True, hinge=hinge, light_exempt=exempt)
         if rz is not None:
             lim_zone[f"ρs {rz.clause}"] = tie.area_mm2 * math.pi * Dc / (rz.value * Ach)
         if spiral:
@@ -257,7 +267,7 @@ def design_transverse(inp: PierInput, reinf: PierReinforcement, factored: list[D
         s_mid = _floor(min(lim_mid.values()), step)
         s_zone = _floor(min(min(lim_zone.values()), s_mid), step)
         cand = replace(reinf, transverse_bar=tie.label, pitch_conf_mm=max(s_zone, step), pitch_mm=max(s_mid, step),
-                       hook=None if spiral else required_hook(level, hinge)[0])
+                       hook=None if spiral else required_hook(level, hinge, exempt)[0])
         last = cand
         if min(s_zone, s_mid) >= s_min:
             trace.append(TraceStep(
@@ -328,7 +338,8 @@ class PierModule:
             chosen = max(cands, key=lambda c: (c.Ast_mm2, -c.n_bars))
             warnings.append("Ningún armado con ρ ≤ ρmax de diseño cumple flexo-compresión: aumentar D o f'c")
         reinf = design_transverse(inp, chosen, factored, opts, trace, warnings)
-        zone = conf_zone_required_m(geom, opts.dissipation, inp.head_plastic_hinge)
+        zone = conf_zone_required_m(geom, opts.dissipation, inp.head_plastic_hinge,
+                                    inp.light_building_exemption)
         conf_len = _round_up(zone.value, 0.1, geom.length_m)
         has_t = _has_tension(inp, service, factored)
         lreq = long_length_required(geom, mat, reinf.main, opts.dissipation, has_t, conf_len, moment_depth_m(factored))

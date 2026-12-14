@@ -34,8 +34,9 @@ U1 = ultimate_combos(False)[0]  # 1.2D + 1.6L + 1.6H
 
 def test_combinaciones_b24():
     """NSR-10 B.2.4.2: B.2.4-2 = 1.2D + 1.6(L + H); B.2.4-5 = 1.2D + 1.0E + 1.0L (sin H);
-    B.2.4-7 = 0.9D + 1.0E + 1.6H (B.2.4.2.5: H se anula solo si neutraliza E; el empuje activo suma)."""
-    cs = ultimate_combos(True)
+    B.2.4-7 = 0.9D + 1.0E + 1.6H (B.2.4.2.5: H se anula solo si neutraliza E; el empuje activo suma).
+    Lectura literal de la NSR-10 (γH = 0 en B.2.4-5)."""
+    cs = ultimate_combos(True, 0.0)
     assert [c.name for c in cs] == ["1.2D+1.6L+1.6H", "1.2D+1.6L(lat)+1.6H", "1.2D+1.0L+1.0E",
                                     "1.2D+1.0L(lat)+1.0E", "0.9D+1.6H+1.0E"]
     assert [c.H for c in cs] == [1.6, 1.6, 0.0, 0.0, 1.6]
@@ -43,10 +44,12 @@ def test_combinaciones_b24():
 
 
 def test_combinaciones_b245_con_h_es_opcion_de_empresa():
-    """company["rw_b245_gamma_H"] = 1.6 [EMPRESA] suma 1.6H a B.2.4-5 (antes era el comportamiento fijo)."""
+    """Por defecto B.2.4-5 lleva 1.6H [EMPRESA] (decisión del ingeniero 2026-12-14); con
+    company["rw_b245_gamma_H"] = 0 se obtiene la NSR-10 literal."""
     from engine.design.retaining_wall.analysis import b245_gamma_h
-    assert b245_gamma_h({}) == 0.0 and b245_gamma_h(None) == 0.0
-    g = b245_gamma_h({"rw_b245_gamma_H": 1.6})
+    assert b245_gamma_h({}) == 1.6 and b245_gamma_h(None) == 1.6
+    assert b245_gamma_h({"rw_b245_gamma_H": 0.0}) == 0.0
+    g = b245_gamma_h({})
     cs = ultimate_combos(True, g)
     assert [c.name for c in cs][2:4] == ["1.2D+1.0L+1.6H+1.0E", "1.2D+1.0L(lat)+1.6H+1.0E"]
     assert all(c.H == 1.6 for c in cs)

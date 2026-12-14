@@ -223,3 +223,41 @@ def test_rotula_en_dmi_se_ignora_con_advertencia():
     r = MODULE.design(inp, ds, DesignOptions(dissipation=DMI))
     assert any("no aplica" in w for w in r.warnings)
     assert r.reinforcement.conf_length_m == pytest.approx(0.6)
+
+
+# ------------------------------------------------------------------ C.21.12.4.6 (exención)
+
+@pytest.mark.parametrize(("lv", "hinge", "L_sin", "L_con"), [
+    # DES, D = 1.0 m: sin exención max(Tabla 1.20; 5·1.0, 1.8) = 5.0 m (C.21.12.4.4(a)).
+    # Con exención no hay zona C.21.12.4.4 y la rótula deja de suponerse ⇒ Tabla 1.20 m.
+    (DES, None, 5.0, 1.2),
+    # Rótula declarada: la Nota de la Tabla C.15.11-1 sigue exigiendo C.21 ⇒ zona de rótula 5.0 m.
+    (DES, True, 5.0, 5.0),
+    # DMO/DMI: C.21.12 no rige, la exención no cambia nada.
+    (DMO, None, 1.2, 1.2),
+    (DMI, None, 0.6, 0.6),
+])
+def test_c211246_exencion_zona_por_nivel(lv, hinge, L_sin, L_con):
+    g = PierGeometry(1.0, 20.0)
+    assert conf_zone_required_m(g, lv, hinge).value == pytest.approx(L_sin)
+    assert conf_zone_required_m(g, lv, hinge, light_exempt=True).value == pytest.approx(L_con)
+
+
+@pytest.mark.parametrize(("lv", "sin", "con"), [
+    (DES, HookKind.SEISMIC, HookKind.TIE_90),   # C.21.12.4.4 → C.21.6.4.2 exento ⇒ C.7.1.3
+    (DMO, HookKind.TIE_90, HookKind.TIE_90),
+    (DMI, HookKind.TIE_90, HookKind.TIE_90),
+])
+def test_c211246_exencion_gancho_por_nivel(lv, sin, con):
+    assert required_hook(lv, None)[0] == sin
+    need, clause = required_hook(lv, None, light_exempt=True)
+    assert need == con
+    if lv == DES:
+        assert "C.21.12.4.6" in clause
+
+
+def test_c211246_exencion_rotula_por_defecto():
+    """DES: la rótula se supone por defecto (criterio CivilCode); con la exención ya no, salvo que se declare."""
+    assert hinge_rules(DES, None) is not None
+    assert hinge_rules(DES, None, light_exempt=True) is None
+    assert hinge_rules(DES, True, light_exempt=True) is not None

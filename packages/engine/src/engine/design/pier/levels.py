@@ -37,7 +37,7 @@ R6 f'c mínimo                              R12 esfuerzos axiales C.15.11.3 (no 
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from ..common.hooks import HookKind
@@ -174,20 +174,39 @@ RULES: dict[Dissipation, PierLevelRules] = {
 }
 
 
-def rules(level: Dissipation | str) -> PierLevelRules:
-    return RULES[Dissipation(level)]
+EXEMPTION_CLAUSE = "C.21.12.4.6"
 
 
-def hinge_rules(level: Dissipation | str, hinge: bool | None) -> HingeRules | None:
+def rules(level: Dissipation | str, light_exempt: bool = False) -> PierLevelRules:
+    """Reglas del nivel. `light_exempt` (C.21.12.4.6: pilotes que soportan edificaciones de uno o dos
+    pisos con muros de carga de aporticamiento ligero) exime del refuerzo transversal de C.21.12.4.4 y
+    C.21.12.4.5: sin zona sísmica max(5D, 1.8 m) ni gancho sísmico por C.21.6.4.2, y la rótula deja de
+    suponerse por defecto. La Tabla C.15.11-1 sigue rigiendo. Solo cambia DES (C.21.12 rige solo DES)."""
+    R = RULES[Dissipation(level)]
+    if not light_exempt or R.seismic_zone_k_D is None:
+        return R
+    return replace(
+        R,
+        seismic_zone_k_D=None, seismic_zone_abs_m=None,
+        seismic_zone_clause=f"— ({EXEMPTION_CLAUSE}: exento de C.21.12.4.4)",
+        hinge_default=False,
+        hinge_clause=f"{R.hinge_clause}; {EXEMPTION_CLAUSE}: no se supone rótula salvo que se declare",
+        hook_required=HookKind.TIE_90,
+        hook_clause=f"C.7.1.3 ({EXEMPTION_CLAUSE}: exento de C.21.12.4.4 → C.21.6.4.2)",
+    )
+
+
+def hinge_rules(level: Dissipation | str, hinge: bool | None, light_exempt: bool = False) -> HingeRules | None:
     """Reglas de rótula activas: `hinge` None ⇒ el valor por defecto del nivel; DMI ⇒ siempre None."""
-    R = rules(level)
+    R = rules(level, light_exempt)
     on = R.hinge_default if hinge is None else hinge
     return R.hinge if on else None
 
 
-def required_hook(level: Dissipation | str, hinge: bool | None) -> tuple[HookKind, str]:
-    R = rules(level)
-    H = hinge_rules(level, hinge)
+def required_hook(level: Dissipation | str, hinge: bool | None,
+                  light_exempt: bool = False) -> tuple[HookKind, str]:
+    R = rules(level, light_exempt)
+    H = hinge_rules(level, hinge, light_exempt)
     if H is not None and _HOOK_RANK[H.hook] > _HOOK_RANK[R.hook_required]:
         return H.hook, H.hook_clause
     return R.hook_required, R.hook_clause

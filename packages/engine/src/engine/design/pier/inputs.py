@@ -135,6 +135,10 @@ class PierInput:
     # Nota de la Tabla C.15.11-1: rótula plástica prevista en la cabeza (None ⇒ valor por defecto
     # del nivel en levels.py; en DMI la Nota no aplica)
     head_plastic_hinge: bool | None = None
+    # C.21.12.4.6: pilotes que soportan edificaciones de uno o dos pisos con muros de carga de
+    # aporticamiento ligero ⇒ exentos del refuerzo transversal de C.21.12.4.4 y C.21.12.4.5 (solo DES).
+    # Es un dato del proyecto que el ingeniero declara; nunca se supone.
+    light_building_exemption: bool = False
 
     def __post_init__(self) -> None:
         if self.cover_mm < 75.0:

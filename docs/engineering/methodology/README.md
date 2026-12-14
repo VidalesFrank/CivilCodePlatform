@@ -94,6 +94,10 @@ confirmarse antes de fijarlos como fixtures. Las citas NSR-10 marcadas
 | Armado longitudinal de columnas | Se prefieren más barras delgadas: entre los armados con Ast ≤ Ast_min·(1 + 5 %) se toma el de menor calibre que cumpla [EMPRESA] | `column/designer.py` (`long_bar_preference` = `thin`/`min_as`, `long_bar_as_tolerance`) |
 | Empuje sísmico de tierras | Mononobe-Okabe en muros de contención típicos (en voladizo, el muro cede). Wood por defecto en muros cortina o de sótano (apoyados en las losas, no ceden; Seed-Whitman solo si el estudio de suelos justifica flexibilidad) | `retaining_wall/pressure.py`; `basement_wall/inputs.py` (`SeismicEarth.method`) |
 | Zona de apoyo en vigas sin dato | Ln/4 (con advertencia) | `beam/designer.py` |
+| B.2.4-5 en muros de contención | Con **1.6H** por defecto [EMPRESA], más estricto que la NSR-10 literal (sin H): el empuje estático siempre existe cuando actúa el incremento sísmico; práctica ASCE 7-10 y posteriores. `rw_b245_gamma_H` = 0 da la lectura literal | `retaining_wall/analysis.py` |
+| Rótula en la cabeza de pilotes DES | **Sí** por defecto (confinamiento C.21.6.4.2 a C.21.6.4.4, como el ACI 318-08 de origen y CR21.12.4.4); se puede declarar que no | `pier/levels.py` (`head_plastic_hinge`) |
+| Exención C.21.12.4.6 (pilotes de edificaciones de 1–2 pisos con muros de carga livianos) | Implementada como dato a declarar; no se supone | `pier/inputs.py` |
+| Fuerza de amarre A.3.6.4.2 | Con la carga **mayorada**: lo exige A.3.7.2(a) (diseño de la cimentación con fuerzas al nivel de resistencia) | `grade_beam`, `footing`, `pile_cap` |
 
 Por qué Wood en los muros cortina: Mononobe-Okabe supone una cuña activa, que solo se forma si el muro
 se desplaza (Tabla H.6.4-1). Un muro apoyado en las losas no cede (H.6.4.4 ya exige K₀ en el caso
