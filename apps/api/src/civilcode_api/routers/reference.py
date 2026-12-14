@@ -1,7 +1,7 @@
 """Datos de referencia NSR-10 para los datos base del proyecto.
 
     GET /reference/municipios?q=&departamento=&limit=   búsqueda (nombre sin tildes o código DIVIPOLA)
-    GET /reference/municipios/{codigo}                   un municipio (Apéndice A-4)
+    GET /reference/municipios/{codigo}                   un municipio (Aa/Av/zona de la hoja de la empresa; Ae/Ad del Apéndice A-4)
     GET /reference/seismic?municipio=&perfil=&grupo_uso= Aa, Av, Ae, Ad, zona + Fa, Fv, I
 """
 
@@ -32,7 +32,7 @@ def _municipio_or_404(ref: str) -> municipios.Municipio:
             opts = ", ".join(f"{h.municipio} ({h.departamento}, {h.codigo})" for h in exact)
             raise HTTPException(status.HTTP_409_CONFLICT, f"Municipio ambiguo: {opts}. Use el código DIVIPOLA.")
     if m is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Municipio no encontrado en el Apéndice A-4: {ref!r}")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Municipio no encontrado: {ref!r}")
     return m
 
 
@@ -73,10 +73,9 @@ async def seismic_reference(
     if grupo_uso is not None:
         out["I"] = coeficiente_importancia(grupo_uso)
     out["notas"].append(f"Disipación mínima usual en zona {m.zona} para concreto reforzado (A.3.1.3)")
-    diff = municipios.table_difference(m.codigo)
-    if diff:
+    a4 = municipios.a4_difference(m.codigo)
+    if a4:
         out["notas"].append(
-            f"La Tabla A.2.3-2 (capitales) da Aa = {diff['tabla_A_2_3_2']['Aa']}, Av = {diff['tabla_A_2_3_2']['Av']}; "
-            "se usan los del Apéndice A-4"
+            f"Aa y Av de la hoja de la empresa; el Apéndice A-4 da Aa = {a4['Aa']}, Av = {a4['Av']}"
         )
     return out

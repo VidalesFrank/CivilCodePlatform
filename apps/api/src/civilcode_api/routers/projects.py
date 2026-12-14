@@ -120,13 +120,13 @@ async def put_design_settings(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> DesignSettingsPublic:
     """Reemplaza los datos base digitados. Lo omitido queda «sin definir» o se completa al resolver
-    (municipio → Apéndice A-4; Fa/Fv, I y zona → tablas de NSR-10; fy, umbral C/D… → por defecto).
+    (municipio → hoja de la empresa / Apéndice A-4; Fa/Fv, I y zona → tablas de NSR-10; fy, umbral C/D… → por defecto).
     Los diseños ya creados conservan su copia (`settings_snapshot`)."""
     if body.sismo.municipio_codigo is not None:
         from ..reference import municipios
 
         if municipios.get(body.sismo.municipio_codigo) is None:
-            raise HTTPException(422, f"Municipio {body.sismo.municipio_codigo} no está en el Apéndice A-4 de NSR-10")
+            raise HTTPException(422, f"Municipio {body.sismo.municipio_codigo} no está en la lista de municipios de Colombia")
     project.design_settings = body.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
     await db.commit()
     await db.refresh(project)

@@ -1,7 +1,7 @@
 """Datos base del proyecto: resolución (con fuente de cada valor) y herencia hacia los diseños.
 
 Resolución (`resolve`): cada dato toma el primer valor disponible de
-    usuario  →  municipio (Apéndice A-4)  →  tabla NSR-10 (zona A.2.3, Fa/Fv A.2.4, I A.2.5-1)
+    usuario  →  municipio (hoja empresa; Ae/Ad A-4)  →  tabla NSR-10 (zona A.2.3, Fa/Fv A.2.4, I A.2.5-1)
              →  por defecto (motor / A.3.1.3)  →  sin definir
 
 Herencia (`inherit`): para un diseño de elemento, las capas son
@@ -65,31 +65,33 @@ def resolve(inp: DesignSettingsInput | dict[str, Any] | None) -> dict[str, Any]:
     s = inp.sismo
     mun = municipios.get(s.municipio_codigo) if s.municipio_codigo else None
     if s.municipio_codigo and mun is None:
-        warns.append(f"Municipio {s.municipio_codigo} no está en el Apéndice A-4")
+        warns.append(f"Municipio {s.municipio_codigo} no está en la lista de municipios")
 
     sismo: dict[str, Any] = {}
     sismo["municipio"] = (_v(f"{mun.municipio} ({mun.departamento})", "usuario") if mun
                           else _v(None, "sin definir"))
     sismo["municipio_codigo"] = _v(mun.codigo if mun else None, "usuario")
-    diff = municipios.table_difference(mun.codigo) if mun else None
+    a4 = municipios.a4_difference(mun.codigo) if mun else None
     for k in ("Aa", "Av", "Ae", "Ad"):
         if getattr(s, k) is not None:
             sismo[k] = _v(getattr(s, k), "usuario")
             if mun is not None and getattr(s, k) != getattr(mun, k):
-                warns.append(f"{k} = {getattr(s, k)} difiere del Apéndice A-4 para {mun.municipio} ({getattr(mun, k)})")
+                warns.append(f"{k} = {getattr(s, k)} difiere del valor de referencia para {mun.municipio} "
+                             f"({getattr(mun, k)})")
         elif mun is not None:
             nota = None
-            if diff and k in ("Aa", "Av") and diff["tabla_A_2_3_2"][k] != getattr(mun, k):
-                nota = (f"Apéndice A-4; la Tabla A.2.3-2 (capitales) da {k} = {diff['tabla_A_2_3_2'][k]}: "
-                        "confirme el valor")
+            if a4 and k in ("Aa", "Av") and a4[k] != getattr(mun, k):
+                nota = f"Hoja de la empresa; el Apéndice A-4 da {k} = {a4[k]}"
             sismo[k] = _v(getattr(mun, k), "municipio", nota)
         else:
             sismo[k] = _v(None, "sin definir")
     Aa, Av = sismo["Aa"]["valor"], sismo["Av"]["valor"]
-    if diff:
-        warns.append(f"{mun.municipio}: el Apéndice A-4 y la Tabla A.2.3-2 no coinciden "
-                     f"(A-4 Aa={diff['apendice_A4']['Aa']}, Av={diff['apendice_A4']['Av']}; "
-                     f"A.2.3-2 Aa={diff['tabla_A_2_3_2']['Aa']}, Av={diff['tabla_A_2_3_2']['Av']})")
+    if a4 and s.Aa is None and s.Av is None:
+        menor = mun.Aa < a4["Aa"] or mun.Av < a4["Av"]
+        warns.append(f"{mun.municipio}: se usan Aa = {mun.Aa}, Av = {mun.Av} de la hoja de la empresa; "
+                     f"el Apéndice A-4 da Aa = {a4['Aa']}, Av = {a4['Av']}"
+                     + (" (la hoja es MENOR: lado no conservador, confirme el valor)" if menor else "")
+                     + (f"; la zona cambia ({a4['zona']} en el A-4)" if a4["zona"] != mun.zona else ""))
 
     zona_calc = zona_amenaza(Aa, Av) if Aa is not None and Av is not None else None
     if s.zona is not None:

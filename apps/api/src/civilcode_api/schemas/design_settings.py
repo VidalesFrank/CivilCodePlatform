@@ -2,7 +2,7 @@
 
 `DesignSettingsInput` es lo que digita el ingeniero (PUT /projects/{id}/design-settings) y lo que se
 guarda en `projects.design_settings`. Todo es opcional: lo que no se digita se completa al resolver
-(`services.design_settings.resolve`) desde el municipio (Apéndice A-4), las tablas de NSR-10 o los
+(`services.design_settings.resolve`) desde el municipio (hoja de la empresa + Apéndice A-4), las tablas de NSR-10 o los
 valores por defecto del motor, y cada valor resuelto lleva su fuente.
 """
 
@@ -32,7 +32,7 @@ class SismoInput(_Strict):
 
     municipio_codigo: str | None = Field(
         default=None, pattern=r"^\d{5}$",
-        description="Código DIVIPOLA del municipio (Apéndice A-4); autocompleta Aa, Av, Ae, Ad y zona",
+        description="Código DIVIPOLA del municipio; autocompleta Aa, Av, Ae, Ad y zona",
     )
     Aa: float | None = Field(default=None, gt=0, le=1, description="Coeficiente de aceleración horizontal pico efectiva (A.2.2)")
     Av: float | None = Field(default=None, gt=0, le=1, description="Coeficiente de velocidad horizontal pico efectiva (A.2.2)")
@@ -170,7 +170,7 @@ class DesignSettingsPublic(BaseModel):
 
 
 class SeismicReference(BaseModel):
-    """GET /reference/seismic: datos del Apéndice A-4 + Fa/Fv (A.2.4) para un perfil de suelo."""
+    """GET /reference/seismic: datos del municipio + Fa/Fv (A.2.4) para un perfil de suelo."""
 
     municipio: MunicipioPublic
     perfil: PerfilSuelo | None = None

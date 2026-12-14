@@ -98,6 +98,7 @@ confirmarse antes de fijarlos como fixtures. Las citas NSR-10 marcadas
 | Rótula en la cabeza de pilotes DES | **Sí** por defecto (confinamiento C.21.6.4.2 a C.21.6.4.4, como el ACI 318-08 de origen y CR21.12.4.4); se puede declarar que no | `pier/levels.py` (`head_plastic_hinge`) |
 | Exención C.21.12.4.6 (pilotes de edificaciones de 1–2 pisos con muros de carga livianos) | Implementada como dato a declarar; no se supone | `pier/inputs.py` |
 | Fuerza de amarre A.3.6.4.2 | Con la carga **mayorada**: lo exige A.3.7.2(a) (diseño de la cimentación con fuerzas al nivel de resistencia) | `grade_beam`, `footing`, `pile_cap` |
+| Aa, Av y zona por municipio | De la **hoja de la empresa** `AjusteFHE_V02.xlsx` (Ae, Ad del Apéndice A-4). Difiere del A-4 en 29 municipios (en Cúcuta, Villavicencio y Montería coincide con la Tabla A.2.3-2); el valor del A-4 se muestra como nota y, si la hoja es menor (13 municipios), se avisa como lado no conservador | `apps/api/scripts/apply_municipios_empresa.py`, `reference/nsr10_municipios.json` |
 
 Por qué Wood en los muros cortina: Mononobe-Okabe supone una cuña activa, que solo se forma si el muro
 se desplaza (Tabla H.6.4-1). Un muro apoyado en las losas no cede (H.6.4.4 ya exige K₀ en el caso

@@ -47,30 +47,39 @@ def test_departamentos_con_un_prefijo_divipola():
 @pytest.mark.parametrize(
     ("codigo", "nombre", "Aa", "Av", "Ae", "Ad", "zona"),
     [
-        # Verificados a mano contra el Apéndice A-4 (PDF oficial, págs. A-153 a A-174).
+        # Aa, Av y zona: hoja de la empresa (AjusteFHE_V02.xlsx, decisión del ingeniero 2026-12-14).
+        # Ae y Ad: Apéndice A-4 (PDF oficial, págs. A-153 a A-174).
         ("11001", "Bogotá D. C.", 0.15, 0.20, 0.13, 0.06, "intermedia"),
         ("05001", "Medellín", 0.15, 0.20, 0.13, 0.07, "intermedia"),
         ("76001", "Cali", 0.25, 0.25, 0.15, 0.09, "alta"),
-        ("54001", "Cúcuta", 0.35, 0.25, 0.25, 0.10, "alta"),  # A.2.3-2 dice Av = 0.30 (ver nota)
+        ("54001", "Cúcuta", 0.35, 0.30, 0.25, 0.10, "alta"),  # A-4: Av = 0.25
         ("08001", "Barranquilla", 0.10, 0.10, 0.05, 0.03, "baja"),
         ("68001", "Bucaramanga", 0.25, 0.25, 0.15, 0.09, "alta"),
-        ("50001", "Villavicencio", 0.25, 0.30, 0.20, 0.07, "alta"),  # A.2.3-2 dice Aa = 0.35
+        ("50001", "Villavicencio", 0.35, 0.30, 0.20, 0.07, "alta"),  # A-4: Aa = 0.25
+        ("23001", "Montería", 0.10, 0.15, None, None, "intermedia"),  # A-4: Av = 0.20
         ("52835", "Tumaco", 0.45, 0.40, 0.16, 0.08, "alta"),
         ("91001", "Leticia", 0.05, 0.05, 0.04, 0.02, "baja"),
         ("27001", "Quibdó", 0.35, 0.35, 0.25, 0.13, "alta"),
+        ("18150", "Cartagena del Chairá", 0.05, 0.05, None, None, "baja"),  # A-4: Av = 0.15
     ],
 )
 def test_ciudades_verificadas(codigo, nombre, Aa, Av, Ae, Ad, zona):  # noqa: N803
     m = municipios.get(codigo)
     assert m is not None and m.municipio == nombre
-    assert (m.Aa, m.Av, m.Ae, m.Ad, m.zona) == (Aa, Av, Ae, Ad, zona)
+    assert (m.Aa, m.Av, m.zona) == (Aa, Av, zona)
+    if Ae is not None:
+        assert (m.Ae, m.Ad) == (Ae, Ad)
 
 
-def test_diferencias_con_tabla_capitales_documentadas():
-    diffs = {d["codigo"] for d in municipios.source_notes()["diferencias_tabla_A_2_3_2"]}
-    assert diffs == {"23001", "50001", "54001"}  # Montería, Villavicencio, Cúcuta
-    assert municipios.table_difference("54001")["tabla_A_2_3_2"]["Av"] == 0.30
-    assert municipios.table_difference("05001") is None
+def test_diferencias_con_apendice_a4_documentadas():
+    difs = {d["codigo"]: d for d in municipios.source_notes()["diferencias_apendice_A4"]}
+    assert len(difs) == 29
+    assert {"23001", "50001", "54001"} <= set(difs)  # coinciden con la Tabla A.2.3-2
+    assert municipios.a4_difference("54001") == {"Aa": 0.35, "Av": 0.25, "zona": "alta"}
+    assert municipios.a4_difference("05001") is None
+    # Códigos DIVIPOLA errados en la hoja, corregidos al aplicar.
+    assert municipios.get("68820").municipio.startswith("Tona")
+    assert municipios.get("76122").municipio == "Caicedonia"
 
 
 def test_busqueda():

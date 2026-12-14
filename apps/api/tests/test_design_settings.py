@@ -70,8 +70,12 @@ def test_resolve_perfil_f_y_capital_con_diferencia():
     r = resolve({"sismo": {"municipio_codigo": "54001", "perfil_suelo": "F"}})
     s = r["resuelto"]["sismo"]
     assert s["Fa"]["valor"] is None and "A.2.10" in s["Fa"]["nota"]
-    assert s["Av"]["valor"] == 0.25 and "A.2.3-2" in s["Av"]["nota"]
+    # Hoja de la empresa: Av = 0.30; el Apéndice A-4 da 0.25 (queda como nota).
+    assert s["Av"]["valor"] == 0.30 and "Apéndice A-4" in s["Av"]["nota"] and "0.25" in s["Av"]["nota"]
     assert any("Cúcuta" in w for w in r["advertencias"])
+    # Hoja menor que el A-4 y con cambio de zona: aviso explícito de lado no conservador.
+    w = " ".join(resolve({"sismo": {"municipio_codigo": "18150"}})["advertencias"])
+    assert "no conservador" in w and "intermedia en el A-4" in w
     assert any("Fa:" in w for w in r["advertencias"])
 
 
@@ -219,7 +223,8 @@ def test_reference_endpoints(api_client):
     f = api_client.get("/api/v1/reference/seismic", params={"municipio": "11001", "perfil": "F"}).json()
     assert f["Fa"] is None and any("A.2.10" in n for n in f["notas"])
     cucuta = api_client.get("/api/v1/reference/seismic", params={"municipio": "54001"}).json()
-    assert any("A.2.3-2" in n for n in cucuta["notas"])
+    assert cucuta["municipio"]["Av"] == 0.30
+    assert any("Apéndice A-4" in n and "0.25" in n for n in cucuta["notas"])
 
 
 def test_element_design_hereda_y_guarda_copia(api_client, team):

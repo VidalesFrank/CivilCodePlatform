@@ -1,7 +1,10 @@
-"""Municipios de Colombia con Aa, Av, Ae, Ad y zona de amenaza sísmica (NSR-10 Apéndice A-4).
+"""Municipios de Colombia con Aa, Av, Ae, Ad y zona de amenaza sísmica.
 
-Los datos están en `nsr10_municipios.json`, generado con `apps/api/scripts/extract_nsr10_municipios.py`
-a partir del PDF oficial del Título A (no se editan a mano).
+Los datos están en `nsr10_municipios.json` (no se editan a mano):
+1. `apps/api/scripts/extract_nsr10_municipios.py` los extrae del Apéndice A-4 (PDF oficial, Título A).
+2. `apps/api/scripts/apply_municipios_empresa.py` aplica Aa, Av y zona de la hoja de la empresa
+   (AjusteFHE_V02.xlsx), por decisión del ingeniero (2026-12-14). Ae y Ad siguen siendo del A-4.
+   Donde difieren, el valor del A-4 queda en `apendice_A4` y la API lo muestra como nota.
 """
 
 from __future__ import annotations
@@ -62,12 +65,16 @@ def get(codigo: str) -> Municipio | None:
 
 def source_notes() -> dict[str, Any]:
     d = _data()
-    return {"fuente": d["fuente"], "nota": d["nota"], "diferencias_tabla_A_2_3_2": d["diferencias_tabla_A_2_3_2"]}
+    difs = [{"codigo": r["codigo"], "municipio": r["municipio"], "departamento": r["departamento"],
+             "hoja_empresa": {"Aa": r["Aa"], "Av": r["Av"], "zona": r["zona"]}, "apendice_A4": r["apendice_A4"]}
+            for r in d["municipios"] if "apendice_A4" in r]
+    return {"fuente": d["fuente"], "nota": d["nota"], "diferencias_apendice_A4": difs}
 
 
-def table_difference(codigo: str) -> dict[str, Any] | None:
-    """Diferencia entre el Apéndice A-4 y la Tabla A.2.3-2 (capitales), si la hay para el municipio."""
-    return next((d for d in _data()["diferencias_tabla_A_2_3_2"] if d["codigo"] == codigo), None)
+def a4_difference(codigo: str) -> dict[str, Any] | None:
+    """Aa, Av y zona del Apéndice A-4 cuando difieren de los de la hoja de la empresa (los que se usan)."""
+    r = next((r for r in _data()["municipios"] if r["codigo"] == codigo), None)
+    return r.get("apendice_A4") if r else None
 
 
 def search(q: str, limit: int = 20, departamento: str | None = None) -> list[Municipio]:
