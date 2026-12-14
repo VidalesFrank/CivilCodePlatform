@@ -156,9 +156,9 @@ export default function DashboardPage() {
                   delay: 320,
                 },
                 {
-                  href: '/design/beams',
-                  label: 'Diseño de vigas',
-                  desc: 'Flexión + cortante NSR-10 con DXF y PDF.',
+                  href: '/quick-checks',
+                  label: 'Chequeo rápido',
+                  desc: 'Verifica una zapata, viga o muro sin importar un modelo.',
                   grad: 'linear-gradient(135deg, #4dd0f0, #0098bd)',
                   Icon: BeamIcon,
                   delay: 400,

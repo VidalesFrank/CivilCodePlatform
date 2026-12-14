@@ -1,5 +1,7 @@
 'use client'
 
+import { DesignHub } from '@/components/design/DesignHub'
+import { DesignSettingsForm } from '@/components/design/DesignSettingsForm'
 import { BuildingsPanel } from '@/components/project/BuildingsPanel'
 import { ProjectAnalysisTab } from '@/components/project/ProjectAnalysisTab'
 import { Breadcrumb } from '@/components/shell/Breadcrumb'
@@ -13,13 +15,13 @@ import {
   stats as statsApi,
 } from '@/lib/api'
 import { projectPalette } from '@/lib/project-colors'
-import { BeamIcon, ColumnIcon, CubeIcon, DxfIcon, MomentIcon, WallIcon } from '@civilcode/icons'
+import { BeamIcon, CubeIcon, MomentIcon } from '@civilcode/icons'
 import { Alert, Badge, Button, EmptyState, Skeleton, buttonVariants } from '@civilcode/ui'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { use, useEffect, useState } from 'react'
 
-type Tab = 'overview' | 'model' | 'analysis' | 'design' | 'documents'
+type Tab = 'overview' | 'base' | 'model' | 'analysis' | 'design' | 'documents'
 
 interface TabDef {
   id: Tab
@@ -29,6 +31,7 @@ interface TabDef {
 
 const TABS: TabDef[] = [
   { id: 'overview', label: 'Resumen' },
+  { id: 'base', label: 'Datos base' },
   { id: 'model', label: 'Modelo 3D', count: (s) => s?.n_buildings },
   { id: 'analysis', label: 'Análisis', count: (s) => s?.n_analyses_completed },
   { id: 'design', label: 'Diseño', count: (s) => s?.n_designs_completed },
@@ -37,7 +40,12 @@ const TABS: TabDef[] = [
 
 function isTab(v: string | null): v is Tab {
   return (
-    v === 'overview' || v === 'model' || v === 'analysis' || v === 'design' || v === 'documents'
+    v === 'overview' ||
+    v === 'base' ||
+    v === 'model' ||
+    v === 'analysis' ||
+    v === 'design' ||
+    v === 'documents'
   )
 }
 
@@ -150,7 +158,19 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         )}
         {tab === 'model' && <BuildingsPanel projectId={project.id} />}
         {tab === 'analysis' && <ProjectAnalysisTab projectId={project.id} />}
-        {tab === 'design' && <DesignGallery />}
+        {tab === 'base' && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="font-semibold text-fg text-lg tracking-tight">Datos base de diseño</h2>
+              <p className="max-w-2xl text-fg-muted text-sm">
+                Se heredan en todos los módulos (cimentaciones, columnas, vigas, muros…). Los
+                diseños ya creados conservan su copia; re-ejecútelos para usar los nuevos valores.
+              </p>
+            </div>
+            <DesignSettingsForm projectId={project.id} />
+          </div>
+        )}
+        {tab === 'design' && <DesignHub projectId={project.id} onGoTo={(t) => setTab(t)} />}
         {tab === 'documents' && (
           <PlaceholderTab
             title="Documentos"
@@ -511,84 +531,4 @@ function statusLabel(status: string): string {
 
 function PlaceholderTab({ title, phase }: { title: string; phase: string }) {
   return <EmptyState icon={<SparkleIcon size={24} />} title={title} description={phase} />
-}
-
-function DesignGallery() {
-  const MODULES = [
-    {
-      label: 'Vigas',
-      Icon: BeamIcon,
-      accent: '#00b8e0',
-      active: true,
-      phase: 'Fase 3a-b · listo',
-      description: 'Flexión, cortante, estribos y despiece DXF/PDF.',
-    },
-    {
-      label: 'Columnas',
-      Icon: ColumnIcon,
-      accent: '#1e6fe8',
-      active: true,
-      phase: 'Fase 3c · listo',
-      description: 'P-M Bresler, confinamiento DMO/DES, cuantías NSR-10.',
-    },
-    {
-      label: 'Muros',
-      Icon: WallIcon,
-      accent: '#1858c7',
-      active: true,
-      phase: 'Fase 3d · listo',
-      description: 'Pier/spandrel, malla H/V, elementos de borde.',
-    },
-    {
-      label: 'Zapatas',
-      Icon: DxfIcon,
-      accent: '#244a8e',
-      active: true,
-      phase: 'Fase 3e · listo',
-      description: 'Dimensionado por q_adm, punzonamiento, flexión.',
-    },
-    {
-      label: 'Nervios',
-      Icon: BeamIcon,
-      accent: '#10b981',
-      active: false,
-      phase: 'Pronto',
-      description: 'Comparte pipeline de vigas por ahora.',
-    },
-  ]
-  return (
-    <>
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="font-semibold text-fg text-base">Módulos de diseño NSR-10</h2>
-        <p className="text-fg-muted text-xs">
-          Abre cada módulo desde una revisión importada en «Modelo 3D»
-        </p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {MODULES.map(({ label, Icon, accent, active, phase, description }, i) => (
-          <div
-            key={label}
-            className="cc-tool-card cc-fade-up"
-            data-active={active ? 'true' : 'false'}
-            style={{
-              ['--_card-accent' as string]: accent,
-              animationDelay: `${i * 50}ms`,
-            }}
-          >
-            <div className="flex items-start justify-between">
-              <span className="cc-tool-card-icon" style={{ ['--_card-accent' as string]: accent }}>
-                <Icon size={20} />
-              </span>
-              <Badge variant={active ? 'success' : 'neutral'}>{active ? 'Listo' : 'Pronto'}</Badge>
-            </div>
-            <div>
-              <p className="font-semibold text-fg text-sm">{label}</p>
-              <p className="mt-1 text-fg-muted text-xs">{description}</p>
-              <p className="mt-2 cc-label-mono text-[10px]">{phase}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
-  )
 }

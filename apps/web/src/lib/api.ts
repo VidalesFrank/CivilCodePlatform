@@ -637,3 +637,541 @@ export const designs = {
   dxfUrl: (designId: string) => `${API_BASE}/api/v1/beam-designs/${designId}/export/dxf`,
   pdfUrl: (designId: string) => `${API_BASE}/api/v1/beam-designs/${designId}/export/pdf`,
 }
+
+// =============================================================================
+// Flujo de proyecto (docs/product/flujo-proyecto.md): datos base, requisitos,
+// semáforo, paquetes de resultados, combinaciones y diseño genérico.
+// =============================================================================
+
+async function uploadMultipart<T>(path: string, file: File): Promise<T> {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    body: form,
+    credentials: 'include',
+  })
+  const text = await res.text()
+  const body = text ? safeJson(text) : null
+  if (!res.ok) {
+    const msg =
+      body && typeof body === 'object' && 'detail' in body
+        ? String((body as { detail: unknown }).detail)
+        : `HTTP ${res.status}`
+    throw new ApiError(res.status, msg, body)
+  }
+  return body as T
+}
+
+/** Texto legible de un error de la API (FastAPI devuelve `detail` string o lista de errores). */
+export function apiErrorMessage(err: unknown, fallback = 'Error de red'): string {
+  if (err instanceof ApiError) {
+    const b = err.body as { detail?: unknown } | null
+    if (b && Array.isArray(b.detail)) {
+      return b.detail
+        .map((d: { loc?: unknown[]; msg?: string }) =>
+          [Array.isArray(d.loc) ? d.loc.slice(1).join('.') : '', d.msg].filter(Boolean).join(': '),
+        )
+        .join(' · ')
+    }
+    return err.message
+  }
+  return err instanceof Error ? err.message : fallback
+}
+
+// --- Datos base de diseño ---
+
+export type Dissipation = 'DES' | 'DMO' | 'DMI'
+export type Fuente = 'usuario' | 'municipio' | 'tabla' | 'por defecto' | 'sin definir'
+export type Familia = 'cimentacion' | 'columnas' | 'vigas' | 'muros' | 'losas'
+export type PorFamilia = Partial<Record<Familia, number | null>>
+
+export interface SismoInput {
+  municipio_codigo?: string | null
+  Aa?: number | null
+  Av?: number | null
+  Ae?: number | null
+  Ad?: number | null
+  zona?: 'baja' | 'intermedia' | 'alta' | null
+  perfil_suelo?: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | null
+  Fa?: number | null
+  Fv?: number | null
+  microzonificacion?: string | null
+  grupo_uso?: 'I' | 'II' | 'III' | 'IV' | null
+  I?: number | null
+  sistema_estructural?: string | null
+  R0?: number | null
+  disipacion?: Dissipation | null
+}
+
+export interface MaterialesInput {
+  fc_MPa?: PorFamilia
+  fy_MPa?: number | null
+  fyt_MPa?: number | null
+  recubrimiento_mm?: PorFamilia
+}
+
+export interface SueloInput {
+  estudio?: string | null
+  q_adm_static_kPa?: number | null
+  q_adm_seismic_kPa?: number | null
+  q_adm_is_net?: boolean | null
+  gamma_kN_m3?: number | null
+  gamma_sat_kN_m3?: number | null
+  mu_base?: number | null
+  Df_m?: number | null
+  phi_deg?: number | null
+  K0?: number | null
+  nivel_freatico_m?: number | null
+  a_max_g?: number | null
+}
+
+export interface EmpresaInput {
+  umbral_cd?: number | null
+  allowed_bars?: string[] | null
+  aggregate_max_mm?: number | null
+  preferencias?: Record<string, unknown>
+}
+
+export interface DesignSettingsInput {
+  sismo: SismoInput
+  materiales: MaterialesInput
+  suelo: SueloInput
+  empresa: EmpresaInput
+}
+
+export interface ValorResuelto {
+  valor: unknown
+  fuente: Fuente
+  nota?: string | null
+}
+
+/** resuelto[grupo][campo] = ValorResuelto, o (fc_MPa / recubrimiento_mm) por familia. */
+export type ResueltoGrupo = Record<string, ValorResuelto | Record<string, ValorResuelto>>
+
+export interface Municipio {
+  codigo: string
+  municipio: string
+  departamento: string
+  Aa: number
+  Av: number
+  Ae: number
+  Ad: number
+  zona: 'baja' | 'intermedia' | 'alta'
+}
+
+export interface DesignSettingsPublic {
+  project_id: string
+  entrada: DesignSettingsInput
+  resuelto: Record<'sismo' | 'materiales' | 'suelo' | 'empresa', ResueltoGrupo>
+  advertencias: string[]
+  municipio: Municipio | null
+  updated_at: string | null
+}
+
+export interface SeismicReference {
+  municipio: Municipio
+  perfil: string | null
+  Fa: number | null
+  Fv: number | null
+  grupo_uso: string | null
+  I: number | null
+  disipacion_sugerida: Dissipation
+  notas: string[]
+}
+
+export const designSettings = {
+  get: (projectId: string) =>
+    api<DesignSettingsPublic>(`/api/v1/projects/${projectId}/design-settings`),
+  put: (projectId: string, body: DesignSettingsInput) =>
+    api<DesignSettingsPublic>(`/api/v1/projects/${projectId}/design-settings`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+}
+
+export const reference = {
+  municipios: (q: string, limit = 12) =>
+    api<Municipio[]>(`/api/v1/reference/municipios?q=${encodeURIComponent(q)}&limit=${limit}`),
+  seismic: (municipio: string, perfil?: string | null, grupoUso?: string | null) => {
+    const p = new URLSearchParams({ municipio })
+    if (perfil) p.set('perfil', perfil)
+    if (grupoUso) p.set('grupo_uso', grupoUso)
+    return api<SeismicReference>(`/api/v1/reference/seismic?${p.toString()}`)
+  },
+}
+
+// --- Catálogo de tipos de diseño y requisitos ---
+
+export type RequirementKind =
+  | 'model_table'
+  | 'results_table'
+  | 'user_param'
+  | 'project_setting'
+  | 'manual_input'
+
+export interface DesignRequirement {
+  id: string
+  kind: RequirementKind
+  label: string
+  etabs_tables: string[]
+  required: boolean
+  required_by_level: Partial<Record<Dissipation, boolean>>
+  params: string[]
+  settings: string[]
+  how_to: string
+  note: string
+}
+
+export type RequirementStatus = 'satisfied' | 'partial' | 'missing' | 'input'
+
+export interface EvaluatedRequirement extends DesignRequirement {
+  status: RequirementStatus
+  detail: string
+  suggestion?: Record<string, string>
+}
+
+export interface DesignTypeSummary {
+  element_type: string
+  code: string
+  module_version: string
+  module: string
+  source: 'model' | 'manual'
+  description: string
+  demands_required: boolean
+  input_variants: string[]
+  reinforcement_variants: string[]
+  params: Record<string, string>
+  requirements: DesignRequirement[]
+}
+
+/** Tipo de un campo según `describe_type` del API. */
+export type SchemaType =
+  | string
+  | { $ref: string }
+  | { enum: (string | number)[]; name?: string }
+  | { nullable: SchemaType }
+  | { array: SchemaType }
+  | { tuple: SchemaType[] }
+  | { map: { key: SchemaType; value: SchemaType } }
+  | { anyOf: SchemaType[] }
+
+export interface SchemaField {
+  name: string
+  type: SchemaType
+  required?: boolean
+  default?: unknown
+}
+
+export interface SchemaClass {
+  doc: string
+  fields: SchemaField[]
+}
+
+export interface TypeSchema {
+  root: SchemaType
+  definitions: Record<string, SchemaClass>
+}
+
+export interface DesignTypeDetail extends DesignTypeSummary {
+  input_schema: Record<string, TypeSchema>
+  reinforcement_schema: Record<string, TypeSchema>
+  demand_schema: TypeSchema
+  options_schema: TypeSchema
+}
+
+export const designTypes = {
+  list: () => api<DesignTypeSummary[]>('/api/v1/design-types'),
+  get: (elementType: string) => api<DesignTypeDetail>(`/api/v1/design-types/${elementType}`),
+}
+
+// --- Semáforo («Datos requeridos») ---
+
+export type ReadinessStatus = 'ready' | 'ready_with_warnings' | 'blocked'
+
+export interface ReadinessIssue {
+  id: string
+  label: string
+  status: RequirementStatus
+  detail: string
+}
+
+export interface TypeReadiness {
+  element_type: string
+  source: 'model' | 'manual'
+  dissipation: Dissipation
+  dissipation_source: string
+  status: ReadinessStatus
+  requirements: EvaluatedRequirement[]
+  missing: ReadinessIssue[]
+  warnings: ReadinessIssue[]
+}
+
+export interface TableLoaded {
+  loaded: boolean
+  detail: string
+  package?: Record<string, unknown>
+}
+
+export interface CombinationSummary {
+  defined: string[]
+  service: number
+  factored: number
+  seismic: number
+  gravity_suggestion: string | null
+  source: string
+}
+
+export interface RevisionReadiness {
+  revision_id: string
+  project_id: string
+  revision_status: string
+  project_settings_available: boolean
+  tables: Record<string, TableLoaded>
+  combinations: CombinationSummary
+  summary: Record<ReadinessStatus, number>
+  types: TypeReadiness[]
+}
+
+export interface ProjectReadiness {
+  project_id: string
+  project_settings_available: boolean
+  summary: Record<ReadinessStatus, number>
+  types: TypeReadiness[]
+}
+
+interface ReadinessQuery {
+  types?: string[]
+  dissipation?: Dissipation | null
+  params?: Record<string, unknown>
+}
+
+function readinessQs(q: ReadinessQuery): string {
+  const p = new URLSearchParams()
+  if (q.types?.length) p.set('types', q.types.join(','))
+  if (q.dissipation) p.set('dissipation', q.dissipation)
+  if (q.params && Object.keys(q.params).length) p.set('params', JSON.stringify(q.params))
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+export const readiness = {
+  revision: (revisionId: string, q: ReadinessQuery = {}) =>
+    api<RevisionReadiness>(
+      `/api/v1/buildings/revisions/${revisionId}/design-readiness${readinessQs(q)}`,
+    ),
+  project: (projectId: string, q: ReadinessQuery = {}) =>
+    api<ProjectReadiness>(`/api/v1/projects/${projectId}/design-readiness${readinessQs(q)}`),
+}
+
+// --- Paquetes de resultados ETABS y combinaciones ---
+
+export interface ResultPackage {
+  id: string
+  filename: string
+  status: 'queued' | 'importing' | 'loaded' | 'invalid' | string
+  notes: string | null
+  tables: Record<string, unknown>
+  created_at: string | null
+}
+
+export interface ResultsListing {
+  packages: ResultPackage[]
+  tables: Record<string, TableLoaded>
+  legacy_forces: { status: string | null; notes: string | null }
+}
+
+export type ComboRole = 'service' | 'factored' | 'component' | 'mixed' | 'unknown'
+
+export interface CombinationItem {
+  id: string
+  name: string
+  kind: string | null
+  members: unknown
+  classification: Record<string, unknown> | null
+  override: { role?: ComboRole; seismic?: boolean } | null
+  effective: {
+    role: ComboRole | null
+    seismic: boolean | null
+    wind: boolean | null
+    envelope: boolean | null
+    overridden: string[] | null
+  }
+}
+
+export interface CombinationsListing {
+  source: 'e2k' | 'none'
+  combinations: CombinationItem[]
+}
+
+export const revisionResults = {
+  upload: (revisionId: string, file: File) =>
+    uploadMultipart<ResultPackage>(`/api/v1/buildings/revisions/${revisionId}/results`, file),
+  list: (revisionId: string) =>
+    api<ResultsListing>(`/api/v1/buildings/revisions/${revisionId}/results`),
+}
+
+export const combinations = {
+  list: (revisionId: string) =>
+    api<CombinationsListing>(`/api/v1/buildings/revisions/${revisionId}/combinations`),
+  override: (
+    revisionId: string,
+    overrides: Record<string, { role?: ComboRole; seismic?: boolean } | null>,
+  ) =>
+    api<CombinationsListing>(`/api/v1/buildings/revisions/${revisionId}/combinations`, {
+      method: 'PATCH',
+      body: JSON.stringify({ overrides }),
+    }),
+}
+
+// --- Diseño genérico de elementos ---
+
+export type ElementDesignStatus = 'pending' | 'running' | 'ok' | 'warn' | 'fail' | 'error'
+
+export interface DesignCheck {
+  id: string
+  clause: string
+  description: string
+  kind: 'cd' | 'ratio'
+  value: number
+  limit: number
+  passes: boolean
+  demand: number | null
+  capacity: number | null
+  unit: string
+  governing_combo: string | null
+  equation: string
+  note: string
+}
+
+export interface TraceStep {
+  title: string
+  clause: string
+  equation: string
+  result: string
+}
+
+export interface DesignResultJson {
+  element_type: string
+  module_version: string
+  status: 'ok' | 'warn' | 'fail'
+  checks: DesignCheck[]
+  governing: DesignCheck | null
+  warnings: string[]
+  trace: TraceStep[]
+  reinforcement: Record<string, unknown> | null
+  reinforcement_type: string | null
+}
+
+export interface ElementDesignSummary {
+  id: string
+  batch_id: string
+  project_id: string
+  building_revision_id: string | null
+  element_type: string
+  label: string
+  group_key: string | null
+  element_ids: string[]
+  mode: 'design' | 'check' | string
+  dissipation: Dissipation
+  status: ElementDesignStatus
+  governing: DesignCheck | null
+  n_checks: number
+  n_failed: number
+  n_warnings: number
+  module_version: string | null
+  error: string | null
+  started_at: string | null
+  completed_at: string | null
+  created_at: string
+}
+
+export interface SettingsSnapshot {
+  origen?: Record<string, string>
+  heredado?: boolean
+  proyecto?: Record<string, unknown>
+  solicitud?: Record<string, unknown>
+}
+
+export interface ElementDesignPublic extends ElementDesignSummary {
+  created_by_user_id: string
+  scope: Record<string, unknown>
+  options: Record<string, unknown>
+  params: Record<string, unknown>
+  manual_input: Record<string, unknown> | null
+  manual_demands: Record<string, unknown>[] | null
+  provided_reinforcement: Record<string, unknown> | null
+  input: Record<string, unknown> | null
+  demands: Record<string, unknown>[] | null
+  result: DesignResultJson | null
+  adapter_notes: string[]
+  module_name: string | null
+  module_code: string | null
+  task_id: string | null
+  settings_snapshot: SettingsSnapshot | null
+}
+
+export interface CreateElementDesignBody {
+  element_type: string
+  building_revision_id?: string | null
+  element_ids?: string[]
+  level_id?: string | null
+  label?: string
+  dissipation?: Dissipation | null
+  inherit_project_settings?: boolean
+  options?: Record<string, unknown>
+  params?: Record<string, unknown>
+  input?: Record<string, unknown> | null
+  demands?: Record<string, unknown>[] | null
+  reinforcement?: Record<string, unknown> | null
+  run?: boolean
+}
+
+export interface CreateElementDesignResponse {
+  batch_id: string
+  designs: ElementDesignSummary[]
+  task_id: string | null
+}
+
+export interface RerunElementDesignBody {
+  dissipation?: Dissipation | null
+  options?: Record<string, unknown> | null
+  params?: Record<string, unknown> | null
+  input?: Record<string, unknown> | null
+  demands?: Record<string, unknown>[] | null
+  reinforcement?: Record<string, unknown> | null
+  clear_reinforcement?: boolean
+  refresh_project_settings?: boolean
+}
+
+export interface ElementDesignFilter {
+  element_type?: string
+  building_revision_id?: string
+  status?: string
+  batch_id?: string
+  limit?: number
+}
+
+export const elementDesigns = {
+  create: (projectId: string, body: CreateElementDesignBody) =>
+    api<CreateElementDesignResponse>(`/api/v1/projects/${projectId}/element-designs`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  list: (projectId: string, f: ElementDesignFilter = {}) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '') p.set(k, String(v))
+    const s = p.toString()
+    return api<ElementDesignSummary[]>(
+      `/api/v1/projects/${projectId}/element-designs${s ? `?${s}` : ''}`,
+    )
+  },
+  get: (id: string) => api<ElementDesignPublic>(`/api/v1/element-designs/${id}`),
+  rerun: (id: string, body: RerunElementDesignBody = {}) =>
+    api<ElementDesignPublic>(`/api/v1/element-designs/${id}/run`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  remove: (id: string, batch = false) =>
+    api<void>(`/api/v1/element-designs/${id}${batch ? '?batch=true' : ''}`, { method: 'DELETE' }),
+}

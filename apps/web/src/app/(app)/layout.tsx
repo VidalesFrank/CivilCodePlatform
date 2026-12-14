@@ -2,6 +2,7 @@
 
 import { Sidebar } from '@/components/shell/Sidebar'
 import { TopBar } from '@/components/shell/TopBar'
+import { ToastProvider } from '@civilcode/ui'
 import { useEffect, useState } from 'react'
 
 const COLLAPSED_STORAGE_KEY = 'cc-sidebar-collapsed'
@@ -33,20 +34,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-surface-2">
-      <TopBar
-        onMenuClick={() => setSidebarOpen(true)}
-        onSidebarToggle={toggleCollapsed}
-        sidebarCollapsed={sidebarCollapsed}
-      />
-      <div className="flex flex-1 overflow-hidden">
-        <Sidebar
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          collapsed={sidebarCollapsed}
+    <ToastProvider>
+      <div className="flex h-screen flex-col bg-surface-2">
+        <TopBar
+          onMenuClick={() => setSidebarOpen(true)}
+          onSidebarToggle={toggleCollapsed}
+          sidebarCollapsed={sidebarCollapsed}
         />
-        <main className="flex-1 overflow-y-auto">{children}</main>
+        <div className="flex flex-1 overflow-hidden">
+          <Sidebar
+            open={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            collapsed={sidebarCollapsed}
+          />
+          <main className="flex-1 overflow-y-auto">{children}</main>
+        </div>
       </div>
-    </div>
+    </ToastProvider>
   )
 }

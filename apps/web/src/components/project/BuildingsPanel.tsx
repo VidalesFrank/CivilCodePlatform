@@ -161,8 +161,9 @@ function EmptyDropZone({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** Wizard unificado: file + nombre edificio opcional → crea building + upload + dispatch. */
-function UploadWizard({
+/** Wizard unificado: file + nombre edificio opcional → crea building + upload + dispatch.
+ *  Se usa en un Dialog (pestaña Modelo) o en línea (asistente de nuevo proyecto). */
+export function UploadWizard({
   projectId,
   existingBuildings,
   onClose,
@@ -171,7 +172,7 @@ function UploadWizard({
   projectId: string
   existingBuildings: Building[]
   onClose: () => void
-  onDone: () => void | Promise<void>
+  onDone: (uploaded: { buildingId: string; revisionId: string }) => void | Promise<void>
 }) {
   const [file, setFile] = useState<File | null>(null)
   const [mode, setMode] = useState<'new' | 'existing'>(
@@ -205,7 +206,7 @@ function UploadWizard({
       if (autoImport) {
         await buildingsApi.dispatchImport(buildingId, rev.id)
       }
-      await onDone()
+      await onDone({ buildingId, revisionId: rev.id })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Error al subir')
       setLoading(false)

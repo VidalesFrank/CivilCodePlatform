@@ -64,3 +64,9 @@ export {
 } from './components/Table'
 export { Tabs, TabsContent, TabsList, TabsTrigger, type TabsProps } from './components/Tabs'
 export { Tooltip, type TooltipProps } from './components/Tooltip'
+export { StatusDot, type StatusDotProps, type StatusTone } from './components/StatusDot'
+export {
+  ProgressBar,
+  type ProgressBarProps,
+  type ProgressSegment,
+} from './components/ProgressBar'

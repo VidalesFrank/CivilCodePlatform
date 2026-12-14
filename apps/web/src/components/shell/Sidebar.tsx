@@ -1,7 +1,7 @@
 'use client'
 
 import { type UserPublic, auth } from '@/lib/api'
-import { BeamIcon, ColumnIcon, FootingIcon, WallIcon } from '@civilcode/icons'
+import { BeamIcon, ColumnIcon, FootingIcon, MeasureIcon, WallIcon } from '@civilcode/icons'
 import type { IconProps } from '@civilcode/icons'
 import { Avatar, AvatarFallback, cn } from '@civilcode/ui'
 import Link from 'next/link'
@@ -32,6 +32,7 @@ const SECTIONS: NavSection[] = [
   {
     label: 'Análisis & Diseño',
     items: [
+      { href: '/quick-checks', label: 'Chequeos rápidos', Icon: MeasureIcon },
       { href: '/analysis', label: 'Análisis', Icon: SparkleIcon, badge: 'β' },
       { href: '/design/beams', label: 'Vigas', Icon: BeamIcon },
       { href: '/design/columns', label: 'Columnas', Icon: ColumnIcon },

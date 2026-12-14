@@ -262,6 +262,7 @@ function ProjectsPageContent() {
               organizations={orgs}
               onClose={close}
               onSubmitDone={afterChange}
+              onCreated={(p) => router.push(`/projects/${p.id}/setup`)}
             />
           )}
           {modal.kind === 'edit' && (
@@ -649,12 +650,15 @@ function ProjectForm({
   project,
   onClose,
   onSubmitDone,
+  onCreated,
 }: {
   mode: 'create' | 'edit'
   organizations: OrganizationWithRole[]
   project?: Project
   onClose: () => void
   onSubmitDone: () => void | Promise<void>
+  /** Tras crear: continúa con el asistente (datos base → modelo). */
+  onCreated?: (p: Project) => void
 }) {
   if (mode === 'edit' && project) {
     return (
@@ -671,6 +675,7 @@ function ProjectForm({
       organizations={organizations}
       onClose={onClose}
       onSubmitDone={onSubmitDone}
+      onCreated={onCreated}
     />
   )
 }
@@ -706,10 +711,12 @@ function ProjectCreateWizard({
   organizations,
   onClose,
   onSubmitDone,
+  onCreated,
 }: {
   organizations: OrganizationWithRole[]
   onClose: () => void
   onSubmitDone: () => void | Promise<void>
+  onCreated?: (p: Project) => void
 }) {
   const [step, setStep] = useState<WizardStep>(1)
   const [orgId, setOrgId] = useState(organizations[0]?.id ?? '')
@@ -752,6 +759,10 @@ function ProjectCreateWizard({
       })
       if (paletteIdx !== null && paletteIdx !== autoIdx) {
         setPaletteOverride(created.id, paletteIdx)
+      }
+      if (onCreated) {
+        onCreated(created)
+        return
       }
       await onSubmitDone()
     } catch (err) {
