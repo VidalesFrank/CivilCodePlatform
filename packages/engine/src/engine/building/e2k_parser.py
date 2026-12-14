@@ -127,6 +127,7 @@ class E2KParser:
         df_restraints = self._build_restraints(df_joints)
         df_fr_sec     = self._build_frame_sections()
         df_fr_asgn    = self._build_frame_assignments(df_frames)
+        df_fr_axes    = self._build_frame_local_axes(df_frames)
         df_sh_sec_slab = self._build_shell_sections_slab()
         df_sh_sec_wall = self._build_shell_sections_wall()
         df_sh_asgn    = self._build_shell_assignments(df_shells)
@@ -198,6 +199,12 @@ class E2KParser:
                       'Design Section', 'Release'],
                      [None, None, None, None, None, None],
                      df_fr_asgn)
+
+        _write_sheet(wb, 'Frame Assignments - Local Axes',
+                     'TABLE:  "FRAME ASSIGNMENTS - LOCAL AXES"',
+                     ['Story', 'Label', 'Unique Name', 'Angle'],
+                     [None, None, None, 'deg'],
+                     df_fr_axes)
 
         _write_sheet(wb, 'Shell Sections - Slab',
                      'TABLE:  "SHELL SECTIONS - SLAB"',
@@ -494,7 +501,29 @@ class E2KParser:
             self.line_assigns[(name, story)] = {
                 'section': kv.get('SECTION', ''),
                 'release': kv.get('RELEASE', ''),
+                'angle': self._line_angle(t),
             }
+
+    @staticmethod
+    def _line_angle(tokens: list) -> float:
+        """Ángulo de ejes locales del LINEASSIGN (`ANG 90`; también `ANG=90`). 0 si falta.
+
+        Se busca el token explícitamente (no con _kv_from) para no depender de que todos los
+        modificadores previos vengan en pares clave-valor.
+        """
+        for i, tok in enumerate(tokens[3:], start=3):
+            up = tok.upper()
+            if up == 'ANG' and i + 1 < len(tokens):
+                raw = tokens[i + 1]
+            elif up.startswith('ANG='):
+                raw = tok[4:]
+            else:
+                continue
+            try:
+                return float(raw)
+            except ValueError:
+                return 0.0
+        return 0.0
 
     def _parse_area_conns(self) -> None:
         for line in self._sections.get('AREA CONNECTIVITIES', []):
@@ -1056,6 +1085,23 @@ class E2KParser:
                 'Release': release,
             })
         return pd.DataFrame(rows)
+
+    def _build_frame_local_axes(self, df_frames: pd.DataFrame) -> pd.DataFrame:
+        """Ángulo de ejes locales (ANG del LINEASSIGN, convención CSI) por frame.
+
+        Una fila por frame (0 si el LINEASSIGN no trae ANG), con la misma clave que
+        'Frame Assignments - Sections': Story + Label (objeto) + Unique Name (= Element Label).
+        """
+        rows = []
+        for _, row in df_frames.iterrows():
+            asgn = self.line_assigns.get((row['Object Label'], row['Story']), {})
+            rows.append({
+                'Story': row['Story'],
+                'Label': row['Object Label'],
+                'Unique Name': row['Element Label'],
+                'Angle': float(asgn.get('angle', 0.0) or 0.0),
+            })
+        return pd.DataFrame(rows, columns=['Story', 'Label', 'Unique Name', 'Angle'])
 
     def _build_shell_sections_slab(self) -> pd.DataFrame:
         rows = [

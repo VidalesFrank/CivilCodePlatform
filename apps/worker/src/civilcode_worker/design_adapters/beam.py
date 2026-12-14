@@ -5,9 +5,13 @@ Unidad de diseño: una viga continua (cadena de frames colineales, `engine.build
 Mapeo:
     b_m, h_m          ← t2 (b_m) y t3 (h_m) de la sección ETABS (todos los frames iguales)
     materials         ← f'c del material ETABS (o params.fc_MPa); fy params.fy_MPa o 420
-    apoyos            ← en cada nudo de la cadena: columna (COLUMN, c1/c2 de su sección
-                        proyectada sobre el eje de la viga: c1 = |dx|·t2 + |dy|·t3, con el eje
-                        local 2 de la columna = X global), muro (WALL, c1 desconocido), otra viga
+    apoyos            ← en cada nudo de la cadena: columna (COLUMN, c1/c2 = proyección de su
+                        sección sobre el eje de la viga d y su normal n en planta, con los ejes
+                        locales de la columna girados θ = local_axis_angle_deg (CSI: t3 ∥ eje 2
+                        = (cosθ, sinθ), t2 ∥ eje 3 = (−sinθ, cosθ)):
+                            c1 = |d·e2|·t3 + |d·e3|·t2,   c2 = |n·e2|·t3 + |n·e3|·t2
+                        θ = 0 y viga en X ⇒ c1 = t3, c2 = t2; θ = 90 ⇒ c1 = t2, c2 = t3),
+                        muro (WALL, c1 desconocido), otra viga
                         que llega al nudo (BEAM, c1 = su b), extremo sin nada (FREE). Un nudo
                         interior sin columna/muro/viga no es apoyo (el vano continúa).
     vanos             ← entre apoyos consecutivos; caras = posición del nudo ∓ c1/2
@@ -17,6 +21,9 @@ Mapeo:
                         sentido I→J del frame)
     V2, V3, T, M2     ← cambian de signo en frames recorridos al revés (eje 1 invertido)
     P                 ← −P_ETABS (compresión > 0)
+    θ de la viga      ← local_axis_angle_deg del frame: 0 (eje 2 hacia arriba) o 180 (eje 2 hacia
+                        abajo: M3, V2, M2, V3 cambian de signo; b/h no cambian). 90/270 u otro
+                        ⇒ AdapterError (la sección quedaría "acostada": use `input`).
 
 Parámetros: gravity_combo (combinación gravitacional asociada al sismo, p. ej. "1.2D+1.0L")
 o wu_kN_m — obligatorio en DES/DMO para el cortante por capacidad (el motor no lo supone);
@@ -32,6 +39,7 @@ from sqlalchemy import select
 
 from civilcode_api.models.element import Element
 from civilcode_worker.services.beam_grouper import group_beams
+from engine.building.local_axes import column_plan_axes, is_orthogonal
 
 from .base import (
     AdapterContext,
@@ -42,6 +50,7 @@ from .base import (
     build_demand_set,
     demand_json,
     elements_at_nodes,
+    local_axis_angle,
     load_forces,
     manual_demands,
     materials_json,
@@ -106,6 +115,18 @@ class BeamAdapter(DesignAdapter):
                 "por viga continua; diseñe los tramos por separado o use `input`."
             )
         b_m, h_m = dims.pop()
+        flipped_axes = []
+        for eg in g.elements:
+            th = local_axis_angle(els[eg.element_id])
+            if th not in (0.0, 180.0):
+                raise AdapterError(
+                    f"La viga {eg.tag} tiene ejes locales girados θ = {th:g}°: el módulo supone el eje 2 vertical "
+                    "(θ = 0 o 180); diseñe con `input`."
+                )
+            if th == 180.0:
+                flipped_axes.append(eg.tag)
+        if flipped_axes:
+            notes.append(f"Vigas con θ = 180° (eje 2 hacia abajo): M3, V2, M2, V3 con signo invertido en {flipped_axes}")
         mats = materials_json(db, sec0, params, notes)
 
         # nudos de la cadena en orden, con su posición sobre el eje del grupo
@@ -117,7 +138,7 @@ class BeamAdapter(DesignAdapter):
                 chain.append((start, eg.offset_m))
             chain.append((end, eg.offset_m + eg.length_m))
         own_ids = set(els)
-        dx, dy = abs(g.direction[0]), abs(g.direction[1])
+        dx, dy = g.direction[0], g.direction[1]
         node_ids = [n for n, _ in chain]
         at_nodes = [e for e in elements_at_nodes(db, rev, node_ids, ("beam", "column")) if e.id not in own_ids]
         wall_nodes = self._wall_node_tags(ctx)
@@ -134,8 +155,14 @@ class BeamAdapter(DesignAdapter):
                 if shape == "circ":
                     c1 = c2 = t3
                 else:
-                    c1 = dx * t2 + dy * t3
-                    c2 = dy * t2 + dx * t3
+                    theta = local_axis_angle(cols[0])
+                    c1, c2 = self._column_c1_c2(t2, t3, theta, dx, dy)
+                    if theta != 0.0:
+                        notes.append(
+                            f"Apoyo en la columna {cols[0].tag} con ejes locales girados θ = {theta:g}°: "
+                            f"c1 = {c1:.3f} m, c2 = {c2:.3f} m"
+                            + ("" if is_orthogonal(theta) else " (proyección de la sección girada sobre el eje de la viga)")
+                        )
                 supports.append((pos, {"kind": "column", "c1_mm": round(c1 * 1000, 1), "c2_mm": round(c2 * 1000, 1)}, c1))
             elif node is not None and node.tag in wall_nodes:
                 supports.append((pos, {"kind": "wall"}, 0.0))
@@ -177,6 +204,14 @@ class BeamAdapter(DesignAdapter):
             demands = self._demands(ctx, g, notes)
         return BuiltInput(inp=inp, demands=demands, notes=notes)
 
+    @staticmethod
+    def _column_c1_c2(t2: float, t3: float, theta: float, dx: float, dy: float) -> tuple[float, float]:
+        """c1 (a lo largo de la viga) y c2 (transversal) de una columna rectangular girada θ."""
+        (e2x, e2y), (e3x, e3y) = column_plan_axes(theta)
+        c1 = abs(dx * e2x + dy * e2y) * t3 + abs(dx * e3x + dy * e3y) * t2
+        c2 = abs(-dy * e2x + dx * e2y) * t3 + abs(-dy * e3x + dx * e3y) * t2
+        return c1, c2
+
     def _wall_node_tags(self, ctx: AdapterContext) -> set[str]:
         rows = ctx.db.execute(
             select(Element.properties).where(Element.building_revision_id == ctx.revision_id, Element.kind == "wall")
@@ -196,13 +231,18 @@ class BeamAdapter(DesignAdapter):
                 "Element Forces o envíe `demands`."
             )
         by_tag = {eg.tag: eg for eg in g.elements}
+        theta_by_tag = {
+            e.tag: local_axis_angle(e)
+            for e in ctx.db.execute(select(Element).where(Element.id.in_([eg.element_id for eg in g.elements]))).scalars()
+        }
         out = []
         for r in rows:
             eg = by_tag[r.tag]
             sgn = -1.0 if eg.flipped else 1.0
+            rot = -1.0 if theta_by_tag.get(r.tag, 0.0) == 180.0 else 1.0  # eje 2 hacia abajo
             s = eg.offset_m + (max(0.0, eg.length_m - r.station_m) if eg.flipped else r.station_m)
-            out.append(demand_json(r.combo, s, is_seismic(r.combo), P=-r.P, V2=sgn * r.V2, V3=sgn * r.V3,
-                                   T=sgn * r.T, M2=sgn * r.M2, M3=r.M3))
+            out.append(demand_json(r.combo, s, is_seismic(r.combo), P=-r.P, V2=sgn * rot * r.V2,
+                                   V3=sgn * rot * r.V3, T=sgn * r.T, M2=sgn * rot * r.M2, M3=rot * r.M3))
         if any(math.isnan(d["M3"]) for d in out):
             raise AdapterError("Fuerzas con NaN en element_forces")
         return build_demand_set(ctx.spec, out)

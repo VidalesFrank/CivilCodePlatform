@@ -41,6 +41,7 @@ from engine.building.e2k_parser import E2KParser
 from engine.building.etabs_adapter import adapt_e23_to_e17, detect_version
 from engine.building.linear.model_builder import CanonicalModelBuilder
 from engine.building.linear.validator import DataValidator
+from engine.building.local_axes import frame_local_axes, normalize_angle_deg
 
 
 # TABLE_MAP reused from Perf Labs structural_import_task
@@ -244,6 +245,25 @@ def canonical_to_sql(db: Session, revision_id: UUID, model: dict) -> dict:
                 props["geometry"] = {"base": float(b_m), "height": float(h_m), "shape": shape}
         if sec_name:
             props.setdefault("design_section", sec_name)
+        # Ángulo de ejes locales ETABS (convención CSI, ver engine.building.local_axes). Los
+        # adapters de diseño lo usan para pasar fuerzas/geometría locales a ejes globales.
+        props["local_axis_angle_deg"] = normalize_angle_deg(f.get("local_axis_angle_deg"))
+        if kind == "column":
+            # Visor 3D (ModelViewer3D.makeBox): el lado `base` (t2) se dibuja a lo largo de este
+            # vector; en CSI t2 va a lo largo del eje local 3 ⇒ vector = e3 (θ = 0: (0, 1, 0),
+            # que es el valor por defecto del visor).
+            ji_xyz = (model.get("joints") or {}).get(joint_i)
+            jj_xyz = (model.get("joints") or {}).get(joint_j)
+            if ji_xyz and jj_xyz:
+                try:
+                    _, _, e3 = frame_local_axes(
+                        (float(ji_xyz.get("x", 0.0)), float(ji_xyz.get("y", 0.0)), float(ji_xyz.get("z", 0.0))),
+                        (float(jj_xyz.get("x", 0.0)), float(jj_xyz.get("y", 0.0)), float(jj_xyz.get("z", 0.0))),
+                        props["local_axis_angle_deg"],
+                    )
+                    props["geometry_transformation_vector"] = [round(v, 9) for v in e3]
+                except ValueError:
+                    pass
 
         db.add(
             Element(

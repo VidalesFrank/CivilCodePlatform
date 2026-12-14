@@ -14,6 +14,12 @@ Mapeo:
     V2, V3, T, M2, M3                    ← sin cambio (ejes locales ETABS; Mx = +M3, My = +M2)
     station_m                            ← estación ETABS (desde el nudo I)
 
+Ángulo de ejes locales θ (properties.local_axis_angle_deg, CSI): el módulo de columnas trabaja
+en el plano local 2-3 de la sección, así que geometría y fuerzas NO se giran: t3 sigue el eje 2
+y t2 el eje 3 para cualquier θ (sus direcciones globales son e2 = (cosθ, sinθ) y
+e3 = (−sinθ, cosθ)). θ solo cambia la orientación en planta (visor, vigas que llegan: los
+`beams_m3/beams_m2` de input_overrides deben asignarse por eje LOCAL); se anota en la memoria.
+
 Parámetros: clear_height_m; slenderness (dict SlendernessInput); transverse_type; combos;
 seismic_combos; fc_MPa/fy_MPa/fyt_MPa; input_overrides (p. ej. beams_m3, scwb_sum_mnb_m3_kNm).
 """
@@ -35,6 +41,7 @@ from .base import (
     column_clear_height_m,
     level_names,
     load_forces,
+    local_axis_angle,
     manual_demands,
     materials_json,
     nodes_by_id,
@@ -89,6 +96,12 @@ class ColumnAdapter(DesignAdapter):
             notes.append(note)
         if ni.z > nj.z:
             notes.append("Frame dibujado de arriba hacia abajo: estaciones ETABS medidas desde el nudo superior")
+        theta = local_axis_angle(el)
+        if theta != 0.0:
+            notes.append(
+                f"Ejes locales girados θ = {theta:g}°: diseño en ejes locales sin girar (t3 ∥ eje 2, t2 ∥ eje 3; "
+                "M2/M3/V2/V3 de ETABS tal cual). En planta: eje 2 = (cosθ, sinθ), eje 3 = (−sinθ, cosθ)"
+            )
 
         geometry: dict[str, Any] = {"shape": shape, "clear_height_mm": round(ln_m * 1000.0, 1),
                                     "label": el.tag, "story": unit.data.get("level", "")}

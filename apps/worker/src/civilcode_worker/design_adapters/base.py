@@ -13,6 +13,12 @@ Convenciones ETABS → motor (comunes):
     P_motor = −P_ETABS     (ETABS: tracción > 0; motor: compresión > 0)
     Fuerzas en kN y momentos en kN·m tal como quedaron en `element_forces` (el import no
     convierte unidades: el modelo debe exportarse en kN-m).
+    Ejes locales: `Element.properties["local_axis_angle_deg"]` (θ, "Angle" de ETABS, CSI:
+    rotación de los ejes 2-3 alrededor del eje 1, antihoraria con el eje 1 hacia el observador;
+    ver `engine.building.local_axes`). Ausente ⇒ 0 (revisiones importadas antes de que el
+    import lo guardara: reimportar el modelo para tenerlo). En secciones rectangulares t3
+    (Depth) va a lo largo del eje 2 y t2 (Width) a lo largo del eje 3; una columna con θ = 0
+    tiene t3 a lo largo de X global y t2 a lo largo de Y.
     Combinaciones envolvente con StepType Max/Min → dos combinaciones "NOMBRE (Max)" y
     "NOMBRE (Min)" (no simultáneas, igual que ARCO).
 
@@ -42,6 +48,7 @@ from civilcode_api.models.element_design import ElementDesign
 from civilcode_api.models.element_force import ElementForce
 from civilcode_api.models.section import Material, Section
 from civilcode_api.models.structure import Level, Node
+from engine.building.local_axes import normalize_angle_deg
 from engine.design import Demand, DemandSet
 
 
@@ -205,6 +212,11 @@ def section_dims_m(sec: Section | None, el: Element | None = None) -> tuple[floa
         name = sec.name if sec else "(sin sección)"
         raise AdapterError(f"La sección {name} no tiene dimensiones t2/t3 (b_m/h_m) utilizables")
     return bf, hf, ("circ" if "circ" in shape else "rect")
+
+
+def local_axis_angle(el: Element) -> float:
+    """θ de ejes locales del frame (grados, [0, 360)); 0 si el import no lo trae."""
+    return normalize_angle_deg((el.properties or {}).get("local_axis_angle_deg"))
 
 
 def materials_json(db: Session, sec: Section | None, params: dict[str, Any], notes: list[str]) -> dict[str, Any]:
@@ -378,6 +390,7 @@ __all__ = [
     "elements_at_nodes",
     "get_adapter",
     "level_names",
+    "local_axis_angle",
     "looks_seismic",
     "load_forces",
     "manual_demands",

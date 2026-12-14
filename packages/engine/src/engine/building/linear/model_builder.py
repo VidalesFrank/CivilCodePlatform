@@ -16,6 +16,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ..local_axes import normalize_angle_deg
+
 
 # ── Keys del raw_data ─────────────────────────────────────────────────────────
 
@@ -26,6 +28,7 @@ _K_MATERIALS  = 'TABLE:  "MATERIAL PROPERTIES - CONCRETE"'
 _K_RESTRAINTS = 'TABLE:  "JOINT ASSIGNMENTS - RESTRAINTS"'
 _K_FR_SECS    = 'TABLE:  "FRAME SECTIONS"'
 _K_FR_ASSIGN  = 'TABLE:  "FRAME ASSIGNMENTS - SECTIONS"'
+_K_FR_LOCAL   = 'TABLE:  "FRAME ASSIGNMENTS - LOCAL AXES"'
 _K_SH_ASSIGN  = 'TABLE:  "SHELL ASSIGNMENTS - SECTIONS"'
 _K_SH_PIER    = 'TABLE:  "SHELL ASSIGNMENTS - PIER SPANDR"'
 _K_SH_SLAB    = 'TABLE:  "SHELL SECTIONS - SLAB"'
@@ -378,6 +381,7 @@ class CanonicalModelBuilder:
                 if lbl and rel:
                     release_map[lbl] = rel
 
+        angle_of = self._local_axes_lookup()
         jcoords = joints or {}
 
         frames: dict[str, dict] = {}
@@ -427,9 +431,66 @@ class CanonicalModelBuilder:
                 "story":        story,
                 "object_label": obj_label,
                 "release":      release,
+                "local_axis_angle_deg": angle_of(label, story, obj_label),
             }
 
         return frames
+
+    def _local_axes_lookup(self):
+        """Ángulo de ejes locales (grados, convención CSI) por frame; 0 si no hay dato.
+
+        Tabla "Frame Assignments - Local Axes" (E17 nativo, E23 adaptado o generada desde el
+        .e2k): Story | Label | Unique Name | Angle | … Se busca, en orden:
+            1. (Story, Label)  ↔ (story, object_label) del frame — clave fiable en ambos
+               formatos (el "Unique Name" de E23 es un id interno distinto del Element Label).
+            2. columna "Element Label" si existe (E17 nativo).
+            3. Label solo, únicamente si ese label tiene un mismo ángulo en todos sus pisos.
+        """
+        df = self._rd.get(_K_FR_LOCAL)
+        if not isinstance(df, pd.DataFrame) or len(df) == 0:
+            return lambda label, story, obj_label: 0.0
+        cols = {str(c).strip().lower(): c for c in df.columns}
+        ang_col = cols.get("angle") or next(
+            (c for k, c in cols.items() if k.startswith("angle")), None)
+        if ang_col is None:
+            return lambda label, story, obj_label: 0.0
+        story_col = cols.get("story")
+        label_col = cols.get("label")
+        elem_col = cols.get("element label")
+
+        by_story_label: dict[tuple[str, str], float] = {}
+        by_elem: dict[str, float] = {}
+        by_label: dict[str, set[float]] = {}
+        for _, r in df.iterrows():
+            raw = r.get(ang_col)
+            if raw is None or (isinstance(raw, float) and math.isnan(raw)) or _safe_str(raw) == "":
+                continue
+            try:
+                ang = normalize_angle_deg(float(raw))
+            except (TypeError, ValueError):
+                continue
+            lbl = _safe_str(r.get(label_col)) if label_col is not None else ""
+            sty = _safe_str(r.get(story_col)) if story_col is not None else ""
+            if lbl and sty:
+                by_story_label[(sty, lbl)] = ang
+            if lbl:
+                by_label.setdefault(lbl, set()).add(ang)
+            if elem_col is not None:
+                el = _safe_str(r.get(elem_col))
+                if el:
+                    by_elem[el] = ang
+
+        def angle_of(label: str, story: str, obj_label: str) -> float:
+            if (story, obj_label) in by_story_label:
+                return by_story_label[(story, obj_label)]
+            if label in by_elem:
+                return by_elem[label]
+            vals = by_label.get(obj_label)
+            if vals is not None and len(vals) == 1:
+                return next(iter(vals))
+            return 0.0
+
+        return angle_of
 
     # ── Elementos shell ───────────────────────────────────────────────────────
 

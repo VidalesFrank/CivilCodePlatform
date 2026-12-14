@@ -4,19 +4,28 @@ Unidad de diseño: una columna de base (frame kind='column' cuyo nudo inferior n
 otra columna). El alcance puede ser `element_ids` de columnas o `level_id`; vacío = todas
 las columnas de base de la revisión.
 
-Mapeo:
-    column.cx_m / cy_m   ← t2 (b_m, eje local 2 = X global) / t3 (h_m, eje local 3 = Y global)
-                           de la sección; circular: cx = D = t3
+Mapeo (θ = Element.properties.local_axis_angle_deg de la columna, convención CSI; ver
+engine.building.local_axes):
+    column.cx_m / cy_m   ← lados de la columna en X / Y globales. CSI: t3 (h_m, Depth) va a lo
+                           largo del eje local 2 y t2 (b_m, Width) a lo largo del eje 3; en planta
+                           e2 = (cosθ, sinθ), e3 = (−sinθ, cosθ):
+                               θ = 0 / 180  → cx = t3, cy = t2
+                               θ = 90 / 270 → cx = t2, cy = t3
+                           θ no múltiplo de 90° en sección rectangular: el módulo de zapatas no
+                           admite columna girada respecto a la zapata ⇒ AdapterError, salvo que
+                           `input_overrides.column` fije cx_m/cy_m (decisión del ingeniero).
+                           Circular: cx = D = t3 (independiente de θ).
     column.clear_height_m ← luz libre de la columna de base (misma regla que el adapter de
                            columnas): ubica el empalme dovela–columna en DES/DMO
     Demandas             ← fuerzas internas de la columna en la estación de la base (estación
                            mínima; el frame debe ir de abajo hacia arriba). Son las acciones de
-                           la columna SOBRE la zapata (cara positiva del corte, ejes locales):
+                           la columna SOBRE la zapata (cara positiva del corte), en ejes locales,
+                           giradas a ejes globales de la zapata:
                            P_motor = −P_ETABS (compresión > 0)
-                           M2 (Mx, alrededor de X) = M2_ETABS;  M3 (My, alrededor de Y) = M3_ETABS
-                           V2 (Vx) = V2_ETABS;  V3 (Vy) = V3_ETABS
-                           Supone ejes locales por defecto de ETABS para columnas (ángulo 0:
-                           1 = +Z, 2 = +X, 3 = +Y). El motor aplica ey = −Mx/P, ex = +My/P.
+                           Mx = M2·cosθ − M3·sinθ;   My = M2·sinθ + M3·cosθ
+                           Vx = V2·cosθ − V3·sinθ;   Vy = V2·sinθ + V3·cosθ
+                           T sin cambio (eje 1 = Z). Motor: M2 ≡ Mx, M3 ≡ My, V2 ≡ Vx, V3 ≡ Vy;
+                           aplica ey = −Mx/P, ex = +My/P. Con θ = 0: Mx = M2, My = M3.
     soil, Df_m, service_combos, factored_combos ← params (obligatorios: el modelo no los trae)
 
 Parámetros: soil {q_adm_static_kPa, gamma_kN_m3, q_adm_seismic_kPa?, q_adm_is_net?, mu_base?},
@@ -29,6 +38,7 @@ from __future__ import annotations
 from typing import Any
 
 from civilcode_api.models.element import Element
+from engine.building.local_axes import column_local_to_global, column_plan_extents, is_orthogonal
 
 from .base import (
     AdapterContext,
@@ -42,6 +52,7 @@ from .base import (
     elements_at_nodes,
     level_names,
     load_forces,
+    local_axis_angle,
     manual_demands,
     materials_json,
     nodes_by_id,
@@ -110,9 +121,8 @@ class FootingAdapter(DesignAdapter):
         sec = section_of(db, col)
         t2, t3, shape = section_dims_m(sec, col)
         mats = materials_json(db, sec, params, notes)
-        column: dict[str, Any] = (
-            {"cx_m": t3, "shape": "circular"} if shape == "circ" else {"cx_m": t2, "cy_m": t3, "shape": "rect"}
-        )
+        theta = local_axis_angle(col)
+        column = self._column_plan(col.tag, t2, t3, shape, theta, params, notes)
         # luz libre de la columna: ubicación del empalme dovela–columna (DES/DMO)
         ln_m, note = column_clear_height_m(db, ctx.revision_id, col)
         column["clear_height_m"] = round(ln_m, 4)
@@ -140,14 +150,13 @@ class FootingAdapter(DesignAdapter):
             # Envolventes Max/Min: "ENV" pedido ⇒ "ENV (Max)" y "ENV (Min)" en la lista que corresponda.
             service = self._expand(service, [r.combo for r in base_rows])
             factored = self._expand(factored, [r.combo for r in base_rows])
-            demands = build_demand_set(ctx.spec, [
-                demand_json(r.combo, 0.0, is_seismic(r.combo), P=-r.P, V2=r.V2, V3=r.V3, T=r.T, M2=r.M2, M3=r.M3)
-                for r in base_rows
-            ])
-            notes.append(
-                f"Demandas en la base de {col.tag} (estación {s_base:.3f} m): P = −P_ETABS; Mx = M2, My = M3, "
-                "Vx = V2, Vy = V3 (ejes locales por defecto, ángulo 0)"
-            )
+            demands = build_demand_set(ctx.spec, [self._base_action(r, theta, is_seismic(r.combo)) for r in base_rows])
+            if theta == 0.0:
+                rot = "Mx = M2, My = M3, Vx = V2, Vy = V3 (ejes locales con ángulo 0)"
+            else:
+                rot = (f"ejes locales girados θ = {theta:g}° ⇒ Mx = M2·cosθ − M3·sinθ, My = M2·sinθ + M3·cosθ, "
+                       "Vx = V2·cosθ − V3·sinθ, Vy = V2·sinθ + V3·cosθ")
+            notes.append(f"Demandas en la base de {col.tag} (estación {s_base:.3f} m): P = −P_ETABS; {rot}")
 
         data: dict[str, Any] = {
             "column": column,
@@ -162,6 +171,40 @@ class FootingAdapter(DesignAdapter):
                 data[k] = params[k]
         inp = self.decode_input(ctx, data)
         return BuiltInput(inp=inp, demands=demands, notes=notes)
+
+    @staticmethod
+    def _column_plan(tag: str, t2: float, t3: float, shape: str, theta: float, params: dict[str, Any],
+                     notes: list[str]) -> dict[str, Any]:
+        """Columna en planta (ejes globales de la zapata) según θ. Ver docstring del módulo."""
+        if shape == "circ":
+            return {"cx_m": t3, "shape": "circular"}
+        if not is_orthogonal(theta):
+            ov = (params.get("input_overrides") or {}).get("column") or {}
+            if ov.get("cx_m") is None:
+                raise AdapterError(
+                    f"La columna {tag} tiene ejes locales girados θ = {theta:g}° (no múltiplo de 90°): el módulo "
+                    "de zapatas supone la columna alineada con los lados de la zapata. Fije los lados con "
+                    "input_overrides.column {cx_m, cy_m} o envíe la entrada manual."
+                )
+            notes.append(
+                f"Columna {tag} girada θ = {theta:g}°: lados de la columna tomados de input_overrides.column; "
+                "las fuerzas sí se giran a ejes globales"
+            )
+            cx, cy = column_plan_extents(t2, t3, theta)  # caja envolvente; el override la reemplaza
+            return {"cx_m": round(cx, 6), "cy_m": round(cy, 6), "shape": "rect"}
+        cx, cy = column_plan_extents(t2, t3, theta)
+        notes.append(
+            f"Columna {tag}: θ = {theta:g}°, t2 = {t2:.3f} m (eje 3), t3 = {t3:.3f} m (eje 2) ⇒ "
+            f"cx = {cx:.3f} m (X), cy = {cy:.3f} m (Y)"
+        )
+        return {"cx_m": round(cx, 6), "cy_m": round(cy, 6), "shape": "rect"}
+
+    @staticmethod
+    def _base_action(r: Any, theta: float, seismic: bool) -> dict[str, Any]:
+        """Fila ETABS en la base → acción sobre la zapata en ejes globales (convención del motor)."""
+        mx, my = column_local_to_global(theta, r.M2, r.M3)
+        vx, vy = column_local_to_global(theta, r.V2, r.V3)
+        return demand_json(r.combo, 0.0, seismic, P=-r.P, V2=vx, V3=vy, T=r.T, M2=mx, M3=my)
 
     @staticmethod
     def _expand(listed: list[str], present: list[str]) -> list[str]:

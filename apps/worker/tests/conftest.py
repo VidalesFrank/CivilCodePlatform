@@ -103,7 +103,7 @@ STAIR_JSON = {
 
 
 def _beam_forces(tag: str, x0: float, flipped: bool):
-    """Fuerzas ETABS (convención ETABS) de una viga de 6 m (caras a 0.2 y 5.8) partida en dos frames.
+    """Fuerzas ETABS (convención ETABS) de una viga de 6 m (caras a 0.25 y 5.75: c1 = t3 = 0.50 de las columnas con θ = 0) partida en dos frames.
 
     En coordenada global x (0…6): gravedad w = 30 kN/m empotrada M(x) = −w/12·(L² − 6Lx + 6x²),
     V(x) = w(L/2 − x). Sismo: momento antisimétrico ±150 kN·m (lineal), V = −50 kN.

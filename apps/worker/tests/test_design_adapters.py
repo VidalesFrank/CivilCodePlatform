@@ -56,12 +56,13 @@ def test_beam_adapter_supports_faces_and_signs(db, model):
     assert (inp.b_m, inp.h_m) == (0.3, 0.5)
     assert inp.materials.fc_MPa == 28.0 and inp.materials.fy_MPa == 420.0
     # Nudo intermedio (x = 3) sin columna ⇒ un solo vano; apoyos en columnas 40×50.
-    # Viga a lo largo de X ⇒ c1 = t2 = 400 mm (paralela al eje), c2 = t3 = 500 mm.
+    # Columnas con θ = 0 (CSI: t3 = Depth ∥ eje 2 = X, t2 = Width ∥ eje 3 = Y). Viga a lo largo
+    # de X ⇒ c1 = t3 = 500 mm (paralela al eje de la viga), c2 = t2 = 400 mm.
     assert [s.kind.value for s in inp.supports] == ["column", "column"]
-    assert inp.supports[0].c1_mm == 400.0 and inp.supports[0].c2_mm == 500.0
+    assert inp.supports[0].c1_mm == 500.0 and inp.supports[0].c2_mm == 400.0
     assert len(inp.spans) == 1
     sp = inp.spans[0]
-    assert (sp.face_i_m, sp.face_j_m) == (0.2, 5.8) and sp.gravity_combo == GRAV
+    assert (sp.face_i_m, sp.face_j_m) == (0.25, 5.75) and sp.gravity_combo == GRAV
     assert set(sp.id.split("-")) == {"B1", "B2"}
 
     g = units[0].data["group"]
@@ -145,7 +146,8 @@ def test_footing_adapter_base_columns_and_actions(db, model):
     assert sorted(u.key for u in units) == ["footing:C1", "footing:C2"]
     built = ad.build(ctx, next(u for u in units if u.key == "footing:C1"))
     inp = built.inp
-    assert (inp.column.cx_m, inp.column.cy_m) == (0.4, 0.5)
+    # θ = 0 (CSI): t3 = 0.50 (eje 2 = X) ⇒ cx; t2 = 0.40 (eje 3 = Y) ⇒ cy
+    assert (inp.column.cx_m, inp.column.cy_m) == (0.5, 0.4)
     assert inp.column.clear_height_m == 2.5  # ubica el empalme dovela–columna (DES/DMO)
     assert inp.service_combos == (SERV, SERV_S) and inp.factored_combos == (GRAV, SEIS)
     assert inp.soil.q_adm_static_kPa == 250.0 and inp.Df_m == 1.5
