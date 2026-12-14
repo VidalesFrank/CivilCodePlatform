@@ -37,7 +37,7 @@ from ._rc_helpers import (
 
 def _sync_session_factory() -> sessionmaker[Session]:
     settings = get_settings()
-    sync_url = settings.database_url.replace("+asyncpg", "").replace("+psycopg", "")
+    sync_url = settings.database_url.replace("+asyncpg", "+psycopg")
     engine = create_engine(sync_url, future=True)
     return sessionmaker(engine, expire_on_commit=False, future=True)
 

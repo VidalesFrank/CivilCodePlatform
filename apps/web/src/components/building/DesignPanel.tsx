@@ -1366,7 +1366,6 @@ function GroupEnvelopeChart({
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    // @ts-expect-error
     if (window.Plotly) {
       setPlotlyReady(true)
       return
@@ -1379,7 +1378,6 @@ function GroupEnvelopeChart({
 
   useEffect(() => {
     if (!plotlyReady || !ref.current) return
-    // @ts-expect-error
     const Plotly = window.Plotly
 
     const traces: Record<string, unknown>[] = []
@@ -1518,8 +1516,7 @@ function BeamResultCard({
   onToggle: () => void
 }) {
   const shear = flatShear(result.shear)
-  const isEnv = isEnvelopeShear(result.shear)
-  const gov = isEnv ? result.shear!.governing : null
+  const gov = isEnvelopeShear(result.shear) ? result.shear.governing : null
   const barApoyo = result.capacity?.bar_apoyo
   const barCentro = result.capacity?.bar_centro
   return (
@@ -1866,7 +1863,6 @@ function EnvelopeChart({
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    // @ts-expect-error — Plotly is loaded as global
     if (window.Plotly) {
       setPlotlyReady(true)
       return
@@ -1879,7 +1875,6 @@ function EnvelopeChart({
 
   useEffect(() => {
     if (!plotlyReady || !ref.current) return
-    // @ts-expect-error
     const Plotly = window.Plotly
     const flex = diagrams.flex
     const vc = diagrams.shear_vc

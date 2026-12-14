@@ -45,7 +45,7 @@ import {
 } from '@/lib/project-colors'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 
 type ModalState =
   | { kind: 'closed' }
@@ -56,7 +56,17 @@ type ModalState =
 type SortKey = 'name-asc' | 'name-desc' | 'code-asc' | 'activity-desc'
 type ViewMode = 'grid' | 'list'
 
+// useSearchParams() exige un límite de Suspense para que `next build` pueda
+// prerenderizar la página (si no, falla con missing-suspense-with-csr-bailout).
 export default function ProjectsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ProjectsPageContent />
+    </Suspense>
+  )
+}
+
+function ProjectsPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [orgs, setOrgs] = useState<OrganizationWithRole[]>([])

@@ -68,11 +68,31 @@ Ambos repos originales se **preservan intactos**. Los motores de `PlataformaDesp
 
 ## Desarrollo local
 
+### Todo en Docker (recomendado)
+
 ```bash
-# TODO: completar al finalizar Fase 0 — por ahora, estructura de carpetas sola
-docker compose up -d        # postgres + redis + minio
-uv sync                     # instalar deps Python (workspace)
-pnpm install                # instalar deps Node (workspace)
+docker compose up -d --build     # postgres, redis, minio, migraciones, api, worker, web
+docker compose logs -f api worker
+```
+
+| Servicio | URL |
+|---|---|
+| Web | http://localhost:3000 |
+| API (Swagger) | http://localhost:8000/docs |
+| Consola MinIO | http://localhost:9001 (civilcode / change-me) |
+
+- `api` y `worker` montan el código fuente y se recargan solos al guardar (`packages/engine`, `apps/api`, `apps/worker`).
+- `web` corre un build de producción: tras cambiar el frontend hay que ejecutar `docker compose up -d --build web`. Para iterar en UI es más rápido `pnpm install && pnpm --filter @civilcode/web dev` en local con el resto del stack en Docker.
+- Las migraciones (`alembic upgrade head`) se aplican solas en el servicio `migrate` antes de arrancar api/worker. Nueva migración: `docker compose run --rm migrate alembic revision --autogenerate -m "..."`.
+- Tests del motor: `docker compose exec api python -m pytest /app/packages/engine/tests -q`.
+- Si cambian dependencias Python: `docker compose build migrate && docker compose up -d`.
+
+### Solo infraestructura en Docker
+
+```bash
+docker compose up -d postgres redis minio
+uv sync                     # deps Python (workspace) — requiere Python 3.11/3.12
+pnpm install                # deps Node (workspace)
 pnpm --filter @civilcode/web dev
 ```
 

@@ -575,10 +575,10 @@ function ElementInspector({
       </header>
 
       <div className="space-y-0">
-        {designSection && (
+        {designSection != null && (
           <Prop k="Sección" v={String(designSection)} />
         )}
-        {material && <Prop k="Material" v={String(material)} />}
+        {material != null && <Prop k="Material" v={String(material)} />}
         {levelName && <Prop k="Nivel" v={levelName} />}
         {length !== null && <Prop k="Longitud" v={`${length.toFixed(2)} m`} />}
         {Number.isFinite(b) && Number.isFinite(h) && (

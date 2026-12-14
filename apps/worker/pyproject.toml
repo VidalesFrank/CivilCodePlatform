@@ -5,7 +5,7 @@ description = "CivilCode Studio — Celery workers"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "celery>=5.4,<6.0",
-    "redis>=5.1,<6.0",
+    "redis>=5.1,<9.0",
     "kombu>=5.3,<5.7",
     "pydantic>=2.13,<3.0",
     "pydantic-settings>=2.14,<3.0",

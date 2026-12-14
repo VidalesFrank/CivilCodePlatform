@@ -14,7 +14,7 @@ import {
   stats as statsApi,
 } from '@/lib/api'
 import { BeamIcon, ColumnIcon, CubeIcon, DxfIcon, MomentIcon, WallIcon } from '@civilcode/icons'
-import { Badge, Button, Skeleton } from '@civilcode/ui'
+import { Badge, Skeleton } from '@civilcode/ui'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { use, useEffect, useState } from 'react'
@@ -400,10 +400,10 @@ function NextStep({
   onClick?: () => void
   cta?: string
 }) {
-  const style: React.CSSProperties & Record<string, string> = {
+  const style = {
     '--_card-accent': accent,
     opacity: active ? 1 : 0.6,
-  }
+  } as React.CSSProperties
   return (
     <button
       type="button"
