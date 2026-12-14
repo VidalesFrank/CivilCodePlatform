@@ -135,11 +135,15 @@ class SeismicEarth:
     """Incremento sísmico del empuje (H.6.8 → H.5.2.5).
 
     a_max_g: aceleración máxima del terreno (espectro a T = 0 o microzonificación).
+    method: WOOD por defecto (decisión del ingeniero 2026-12-14): el muro cortina queda apoyado en
+    las losas y no cede, así que no se forma cuña activa y no aplica Mononobe-Okabe (ese método es
+    para muros de contención en voladizo). SEED_WHITMAN solo si el estudio de suelos justifica
+    flexibilidad del muro.
     kh_ratio: Kst/amax ≥ 0.80 para suelos sin análisis de amplificación (Tabla H.5.2-1), ≤ 1.0.
     """
 
     a_max_g: float
-    method: SeismicMethod
+    method: SeismicMethod = SeismicMethod.WOOD
     kh_ratio: float = 0.80
 
     def __post_init__(self) -> None:

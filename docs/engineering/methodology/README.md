@@ -92,11 +92,13 @@ confirmarse antes de fijarlos como fixtures. Las citas NSR-10 marcadas
 | Empuje pasivo en deslizamiento | 50 % del pasivo de Rankine [EMPRESA] | `retaining_wall/inputs.py` (`passive_fraction`) |
 | Esfuerzos axiales de pilas 0.25/0.33/0.35·f'c | Se mantienen como valor por defecto [EMPRESA], editables; no son NSR-10 | `pier/axial.py` |
 | Armado longitudinal de columnas | Se prefieren más barras delgadas: entre los armados con Ast ≤ Ast_min·(1 + 5 %) se toma el de menor calibre que cumpla [EMPRESA] | `column/designer.py` (`long_bar_preference` = `thin`/`min_as`, `long_bar_as_tolerance`) |
-| Empuje sísmico de tierras | Mononobe-Okabe (muros de contención) | `retaining_wall/pressure.py`; en sótanos ver la nota de abajo |
+| Empuje sísmico de tierras | Mononobe-Okabe en muros de contención típicos (en voladizo, el muro cede). Wood por defecto en muros cortina o de sótano (apoyados en las losas, no ceden; Seed-Whitman solo si el estudio de suelos justifica flexibilidad) | `retaining_wall/pressure.py`; `basement_wall/inputs.py` (`SeismicEarth.method`) |
 | Zona de apoyo en vigas sin dato | Ln/4 (con advertencia) | `beam/designer.py` |
 
-Nota sobre los sótanos: el módulo `basement_wall` modela muros restringidos por las losas y pide el
-método de forma explícita (Wood o Seed-Whitman). Falta confirmar si también debe usar Mononobe-Okabe.
+Por qué Wood en los muros cortina: Mononobe-Okabe supone una cuña activa, que solo se forma si el muro
+se desplaza (Tabla H.6.4-1). Un muro apoyado en las losas no cede (H.6.4.4 ya exige K₀ en el caso
+estático). Con H = 4 m, γ = 18 kN/m³ y kh = 0.15, Wood da un momento sísmico en la base de 86 kN·m/m;
+Mononobe-Okabe (aprox. Seed-Whitman) da 39 kN·m/m.
 
 Tests: `docker compose exec api python -m pytest /app/packages/engine/tests -q`
 (1 fallo preexistente ajeno: `tests/test_seismic.py::test_bogota_suelo_D_spectral_params`, tolerancia 1e-6 sobre un dato redondeado a 4 cifras).

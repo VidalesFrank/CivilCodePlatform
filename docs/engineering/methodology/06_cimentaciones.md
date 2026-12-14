@@ -937,7 +937,7 @@ tests/design/retaining_wall/test_rw_arco_parity.py (RW-1..3, modo paridad) y tes
     de Kp (p. ej. 50 %) o ignorar el pasivo por encima de cierta profundidad?
 13. **Muro — modo Vial**: ¿se mantiene? Si sí, la estabilidad debe hacerse con cargas factorizadas
     (AASHTO 11.6.3) y no con FS de servicio vs 1.0.
-14. **Muro cortina** (módulo 13): ¿Ka o K0 para muros arriostrados por losas?
+14. **Muro cortina** (módulo 13): ¿Ka o K0 para muros arriostrados por losas? → **Resuelto** (2026-12-14): K₀ estático (H.6.4.4); sismo por Wood por defecto (Seed-Whitman como alternativa), Mononobe-Okabe solo en muros de contención en voladizo. Módulo `basement_wall`.
 15. **Tabla de áreas de barras**: ¿cuál es la oficial (199 / 199.7 / 198.6 mm² para #5)?
 16. ¿Desarrollo/anclaje (ld/ldh) y aplastamiento columna-zapata deben ser parte del módulo desde la v1?
 

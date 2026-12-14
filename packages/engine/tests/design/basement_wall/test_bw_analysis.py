@@ -148,3 +148,11 @@ def test_equilibrium_reactions_equal_resultant():
         n = 60000
         total = sum(p((i + 0.5) * 6 / n) for i in range(n)) * 6 / n
         assert -sum(R[0] for R in an.results[c.name].reactions) == pytest.approx(total, rel=1e-4)
+
+
+def test_metodo_sismico_por_defecto_es_wood():
+    """Decisión del ingeniero (2026-12-14): muro cortina (apoyado en losas, no cede) ⇒ Wood por
+    defecto; Mononobe-Okabe queda solo para muros de contención en voladizo."""
+    se = SeismicEarth(0.25)
+    assert se.method == SeismicMethod.WOOD
+    assert se.kh == pytest.approx(0.80 * 0.25)
