@@ -1,0 +1,382 @@
+"""Diseño genérico de elementos (Fase 3) — un router para todos los tipos de `engine.design`.
+
+Añadir un tipo al motor lo expone aquí sin cambios: el catálogo se deduce del registro del
+motor (`engine_bridge.catalog`) y el worker elige el adapter por `element_type`.
+
+    GET    /design-types                         tipos registrados (resumen)
+    GET    /design-types/{element_type}          esquemas de entrada / refuerzo / demanda / opciones
+    POST   /projects/{project_id}/element-designs     crea (y encola) un diseño
+    GET    /projects/{project_id}/element-designs     lista con filtros
+    GET    /element-designs/{design_id}               detalle completo (checks, trace, entrada usada)
+    POST   /element-designs/{design_id}/run           re-ejecuta (opcionalmente con cambios)
+    DELETE /element-designs/{design_id}               borra (o el lote completo con ?batch=true)
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..auth.dependencies import get_current_user
+from ..auth.membership import _require_membership, require_project_access
+from ..db import get_db
+from ..engine_bridge.catalog import (
+    TypeSpec,
+    build_demands,
+    build_options,
+    decode_variant,
+    get_spec,
+    list_specs,
+)
+from ..engine_bridge.serialization import DecodeError, describe_type
+from ..models.building import Building, BuildingRevision
+from ..models.element import Element
+from ..models.element_design import ElementDesign
+from ..models.project import Project
+from ..models.structure import Level
+from ..models.user import User
+from ..schemas.element_design import (
+    CreateElementDesignRequest,
+    CreateElementDesignResponse,
+    DesignTypeDetail,
+    DesignTypeSummary,
+    ElementDesignPublic,
+    ElementDesignSummary,
+    RerunElementDesignRequest,
+)
+from .. import tasks as _tasks
+
+router = APIRouter(tags=["element-designs"])
+HTTP_422 = 422  # (HTTP_422_UNPROCESSABLE_ENTITY está deprecado en Starlette reciente)
+
+
+# =============================================================================== catálogo
+
+
+def _model_adapters() -> dict[str, Any]:
+    """Adapters de modelo del worker (misma imagen). Si no está instalado: todos 'manual'."""
+    try:
+        from civilcode_worker.design_adapters import registered_adapters
+    except Exception:  # noqa: BLE001
+        return {}
+    return registered_adapters()
+
+
+def _spec_or_404(element_type: str) -> TypeSpec:
+    try:
+        return get_spec(element_type)
+    except (ValueError, LookupError):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Tipo de elemento desconocido: {element_type!r}") from None
+
+
+def _summary_of(spec: TypeSpec, adapters: dict[str, Any]) -> dict[str, Any]:
+    a = adapters.get(spec.element_type)
+    return {
+        "element_type": spec.element_type,
+        "code": spec.code,
+        "module_version": spec.version,
+        "module": spec.module_name,
+        "source": "model" if a is not None else "manual",
+        "description": getattr(a, "description", "") if a else "Entrada manual: `input` + `demands` (JSON).",
+        "demands_required": spec.demands_required,
+        "input_variants": list(spec.input_variants),
+        "reinforcement_variants": list(spec.reinforcement_variants),
+        "params": dict(getattr(a, "params_doc", {}) or {}),
+    }
+
+
+@router.get("/design-types", response_model=list[DesignTypeSummary])
+async def list_design_types(_: Annotated[User, Depends(get_current_user)]) -> list[dict[str, Any]]:
+    adapters = _model_adapters()
+    return [_summary_of(s, adapters) for s in list_specs()]
+
+
+@router.get("/design-types/{element_type}", response_model=DesignTypeDetail)
+async def get_design_type(element_type: str, _: Annotated[User, Depends(get_current_user)]) -> dict[str, Any]:
+    from engine.design import DesignOptions
+
+    spec = _spec_or_404(element_type)
+    out = _summary_of(spec, _model_adapters())
+    out["input_schema"] = {k: describe_type(v) for k, v in spec.input_variants.items()}
+    out["reinforcement_schema"] = {k: describe_type(v) for k, v in spec.reinforcement_variants.items()}
+    out["demand_schema"] = describe_type(spec.demand_cls)
+    out["options_schema"] = describe_type(DesignOptions)
+    return out
+
+
+# =============================================================================== helpers
+
+
+def _summary(row: ElementDesign) -> dict[str, Any]:
+    res = row.result or {}
+    checks = res.get("checks") or []
+    return {
+        "id": row.id,
+        "batch_id": row.batch_id,
+        "project_id": row.project_id,
+        "building_revision_id": row.building_revision_id,
+        "element_type": row.element_type,
+        "label": row.label,
+        "group_key": row.group_key,
+        "element_ids": row.element_ids or [],
+        "mode": row.mode,
+        "dissipation": row.dissipation,
+        "status": row.status,
+        "governing": res.get("governing"),
+        "n_checks": len(checks),
+        "n_failed": sum(1 for c in checks if not c.get("passes", True)),
+        "n_warnings": len(res.get("warnings") or []),
+        "module_version": row.module_version,
+        "error": row.error,
+        "started_at": row.started_at,
+        "completed_at": row.completed_at,
+        "created_at": row.created_at,
+    }
+
+
+def _public(row: ElementDesign) -> dict[str, Any]:
+    return {
+        **_summary(row),
+        "created_by_user_id": row.created_by_user_id,
+        "scope": row.scope or {},
+        "options": row.options or {},
+        "params": row.params or {},
+        "manual_input": row.manual_input,
+        "manual_demands": row.manual_demands,
+        "provided_reinforcement": row.provided_reinforcement,
+        "input": row.input,
+        "demands": row.demands,
+        "result": row.result,
+        "adapter_notes": row.adapter_notes or [],
+        "module_name": row.module_name,
+        "module_code": row.module_code,
+        "task_id": row.task_id,
+    }
+
+
+def _validate_payload(spec: TypeSpec, dissipation: str, options: dict | None, input_: dict | None,
+                      demands: list | None, reinforcement: dict | None) -> None:
+    """Valida contra las clases del motor antes de encolar (422 con la ruta del error)."""
+    try:
+        build_options(dissipation, options)
+        if input_ is not None:
+            decode_variant(spec.input_variants, input_, "input")
+        if demands is not None:
+            build_demands(spec.demand_cls, demands)
+        if reinforcement is not None:
+            decode_variant(spec.reinforcement_variants, reinforcement, "reinforcement")
+    except DecodeError as exc:
+        raise HTTPException(HTTP_422, str(exc)) from None
+
+
+async def _load_design(db: AsyncSession, user: User, design_id: UUID) -> ElementDesign:
+    row = await db.get(ElementDesign, design_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diseño no encontrado")
+    project = await db.get(Project, row.project_id)
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Diseño no encontrado")
+    await _require_membership(db, user.id, project.organization_id)
+    return row
+
+
+async def _dispatch(db: AsyncSession, design_id: UUID) -> str | None:
+    """Encola y anota el task_id (UPDATE de una sola columna: no pisa lo que escriba el worker)."""
+    task_id = await _tasks.dispatch_element_design(str(design_id))
+    if task_id:
+        await db.execute(
+            update(ElementDesign).where(ElementDesign.id == design_id).values(task_id=str(task_id)[:64])
+        )
+        await db.commit()
+    return task_id
+
+
+# =============================================================================== endpoints
+
+
+@router.post(
+    "/projects/{project_id}/element-designs",
+    response_model=CreateElementDesignResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def create_element_design(
+    body: CreateElementDesignRequest,
+    project: Annotated[Project, Depends(require_project_access)],
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, Any]:
+    spec = _spec_or_404(body.element_type)
+    _validate_payload(spec, body.dissipation, body.options, body.input, body.demands, body.reinforcement)
+    has_adapter = body.element_type in _model_adapters()
+    manual = body.input is not None
+    if not manual and not has_adapter:
+        raise HTTPException(
+            HTTP_422,
+            f"El tipo '{body.element_type}' no se arma desde el modelo: envíe `input` (ver GET /design-types/"
+            f"{body.element_type})",
+        )
+
+    scope: dict[str, Any] = {}
+    if body.building_revision_id is not None:
+        revision = await db.get(BuildingRevision, body.building_revision_id)
+        building = await db.get(Building, revision.building_id) if revision else None
+        if revision is None or building is None or building.project_id != project.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Revisión no encontrada en este proyecto")
+        if not manual and revision.status != "imported":
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, f"Revisión en estado '{revision.status}'; debe estar 'imported'."
+            )
+        if body.element_ids:
+            found = set((await db.execute(
+                select(Element.id).where(Element.id.in_(body.element_ids),
+                                         Element.building_revision_id == revision.id)
+            )).scalars())
+            missing = [str(e) for e in body.element_ids if e not in found]
+            if missing:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Elementos no encontrados en esta revisión: {missing[:5]}")
+            scope["element_ids"] = [str(e) for e in body.element_ids]
+        if body.level_id is not None:
+            lev = await db.get(Level, body.level_id)
+            if lev is None or lev.building_revision_id != revision.id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Nivel no encontrado")
+            scope["level_id"] = str(body.level_id)
+    elif not manual:
+        raise HTTPException(
+            HTTP_422,
+            "building_revision_id es obligatorio para armar el diseño desde el modelo",
+        )
+
+    row = ElementDesign(
+        id=uuid4(),
+        project_id=project.id,
+        building_revision_id=body.building_revision_id,
+        created_by_user_id=user.id,
+        batch_id=uuid4(),
+        element_type=spec.element_type,
+        label=body.label,
+        mode="check" if body.reinforcement is not None else "design",
+        dissipation=body.dissipation,
+        scope=scope,
+        element_ids=scope.get("element_ids", []),
+        options=body.options,
+        params=body.params,
+        manual_input=body.input,
+        manual_demands=body.demands,
+        provided_reinforcement=body.reinforcement,
+        status="pending",
+        adapter_notes=[],
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    batch_id = row.batch_id
+    task_id = await _dispatch(db, row.id) if body.run else None
+    db.expire_all()
+    rows = (await db.execute(
+        select(ElementDesign).where(ElementDesign.batch_id == batch_id).order_by(ElementDesign.created_at)
+    )).scalars().all()
+    return {"batch_id": batch_id, "designs": [_summary(r) for r in rows], "task_id": task_id}
+
+
+@router.get("/projects/{project_id}/element-designs", response_model=list[ElementDesignSummary])
+async def list_element_designs(
+    project: Annotated[Project, Depends(require_project_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    element_type: str | None = Query(default=None),
+    building_revision_id: UUID | None = Query(default=None),
+    status_: str | None = Query(default=None, alias="status"),
+    batch_id: UUID | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+) -> list[dict[str, Any]]:
+    q = select(ElementDesign).where(ElementDesign.project_id == project.id)
+    if element_type:
+        q = q.where(ElementDesign.element_type == element_type)
+    if building_revision_id:
+        q = q.where(ElementDesign.building_revision_id == building_revision_id)
+    if status_:
+        q = q.where(ElementDesign.status == status_)
+    if batch_id:
+        q = q.where(ElementDesign.batch_id == batch_id)
+    q = q.order_by(ElementDesign.created_at.desc(), ElementDesign.label).limit(limit).offset(offset)
+    rows = (await db.execute(q)).scalars().all()
+    return [_summary(r) for r in rows]
+
+
+@router.get("/element-designs/{design_id}", response_model=ElementDesignPublic)
+async def get_element_design(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, Any]:
+    return _public(await _load_design(db, user, design_id))
+
+
+@router.post(
+    "/element-designs/{design_id}/run",
+    response_model=ElementDesignPublic,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def rerun_element_design(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    body: RerunElementDesignRequest | None = None,
+) -> dict[str, Any]:
+    row = await _load_design(db, user, design_id)
+    if row.status == "running":
+        raise HTTPException(status.HTTP_409_CONFLICT, "El diseño se está ejecutando")
+    body = body or RerunElementDesignRequest()
+    spec = _spec_or_404(row.element_type)
+    reinforcement = None if body.clear_reinforcement else (
+        body.reinforcement if body.reinforcement is not None else row.provided_reinforcement
+    )
+    _validate_payload(
+        spec,
+        body.dissipation or row.dissipation,
+        body.options if body.options is not None else row.options,
+        body.input,
+        body.demands,
+        body.reinforcement,
+    )
+    if body.dissipation is not None:
+        row.dissipation = body.dissipation
+    if body.options is not None:
+        row.options = body.options
+    if body.params is not None:
+        row.params = body.params
+    if body.input is not None:
+        row.manual_input = body.input
+    if body.demands is not None:
+        row.manual_demands = body.demands
+    row.provided_reinforcement = reinforcement
+    row.mode = "check" if reinforcement is not None else "design"
+    row.status = "pending"
+    row.error = None
+    row.result = None
+    row.started_at = None
+    row.completed_at = None
+    await db.commit()
+    await _dispatch(db, row.id)
+    await db.refresh(row)
+    return _public(row)
+
+
+@router.delete("/element-designs/{design_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_element_design(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    batch: bool = Query(default=False, description="Borrar todo el lote (mismo batch_id)"),
+) -> Response:
+    row = await _load_design(db, user, design_id)
+    if batch:
+        await db.execute(delete(ElementDesign).where(ElementDesign.batch_id == row.batch_id))
+    else:
+        await db.delete(row)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

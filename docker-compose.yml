@@ -28,6 +28,8 @@ x-python-volumes: &python-volumes
   - ./apps/api/src:/app/apps/api/src
   - ./apps/api/alembic:/app/apps/api/alembic
   - ./apps/worker/src:/app/apps/worker/src
+  - ./apps/api/tests:/app/apps/api/tests
+  - ./apps/worker/tests:/app/apps/worker/tests
 
 services:
   postgres:

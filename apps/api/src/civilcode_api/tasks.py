@@ -90,3 +90,13 @@ async def dispatch_forces_import(revision_id: str) -> str:
         [revision_id],
         "import",
     )
+
+
+async def dispatch_element_design(design_id: str) -> str:
+    """Encola el diseño genérico (Fase 3): adapter → engine.design → element_designs."""
+    return await asyncio.to_thread(
+        _send_task_sync,
+        "civilcode_worker.tasks.design.run_element_design",
+        [design_id],
+        "design",
+    )

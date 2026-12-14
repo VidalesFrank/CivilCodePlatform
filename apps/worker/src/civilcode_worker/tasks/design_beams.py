@@ -20,6 +20,14 @@ Convenciones NSR-10:
 - rho_max = 0.75 * rho_balance  (simplificado)
 - beta1 según C.22.2.2.4.3
 - Barras comerciales: #3 (9.5), #4 (12.7), #5 (15.9), #6 (19.1), #7 (22.2), #8 (25.4)
+
+
+.. deprecated:: Fase 3 (2026-12-14)
+    Lógica NSR-10 propia del worker, con errores documentados en
+    docs/engineering/methodology/README.md ("CivilCode (se corrigen al migrar al motor)").
+    Se mantiene solo mientras la UI use los endpoints viejos. Lo nuevo es
+    `tasks.design_elements.run_element_design` (orquesta `engine.design`) expuesto en
+    `/api/v1/.../element-designs`.
 """
 
 from __future__ import annotations

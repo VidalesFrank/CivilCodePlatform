@@ -11,6 +11,7 @@ from .routers import (
     buildings,
     column_designs,
     designs,
+    element_designs,
     footing_designs,
     health,
     organizations,
@@ -56,6 +57,7 @@ app.include_router(stats.router, prefix="/api/v1")
 app.include_router(column_designs.router, prefix="/api/v1")
 app.include_router(wall_designs.router, prefix="/api/v1")
 app.include_router(footing_designs.router, prefix="/api/v1")
+app.include_router(element_designs.router, prefix="/api/v1")
 
 
 @app.get("/")

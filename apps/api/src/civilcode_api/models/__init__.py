@@ -4,6 +4,7 @@ from .building import Building, BuildingRevision
 from .column_design import ColumnDesign
 from .design import BeamDesign
 from .element import Element
+from .element_design import ElementDesign
 from .element_force import ElementForce
 from .footing_design import FootingDesign
 from .wall_design import WallDesign
@@ -39,4 +40,5 @@ __all__ = [
     "ColumnDesign",
     "WallDesign",
     "FootingDesign",
+    "ElementDesign",
 ]

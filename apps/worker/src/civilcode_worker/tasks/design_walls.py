@@ -7,6 +7,14 @@ Diseño simplificado de muros estructurales según NSR-10 (C.14, C.21.9):
 - Spacing máximo: s_max = min(3t, 450 mm).
 - Capacidad axial pura tipo columna: φPn_max = 0.80·φ·[0.85·fc·(Ag − Ast) + fy·Ast].
 - Decisión elementos de borde confinados: proxy simple (Pu/Ag > 0.2·fc o Mu grande).
+
+
+.. deprecated:: Fase 3 (2026-12-14)
+    Lógica NSR-10 propia del worker, con errores documentados en
+    docs/engineering/methodology/README.md ("CivilCode (se corrigen al migrar al motor)").
+    Se mantiene solo mientras la UI use los endpoints viejos. Lo nuevo es
+    `tasks.design_elements.run_element_design` (orquesta `engine.design`) expuesto en
+    `/api/v1/.../element-designs`.
 """
 
 from __future__ import annotations

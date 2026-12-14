@@ -15,6 +15,14 @@ Chequeos NSR-10:
 - Cuantía longitudinal: 0.01 ≤ ρ ≤ 0.04 (recomendado; hasta 0.06 permitido).
 - Zona lo = max(h, Ln/6, 450 mm) con spacing s_conf según ductilidad.
 - Despiece longitudinal (ld_c, traslapo clase B, piezas comerciales 9m).
+
+
+.. deprecated:: Fase 3 (2026-12-14)
+    Lógica NSR-10 propia del worker, con errores documentados en
+    docs/engineering/methodology/README.md ("CivilCode (se corrigen al migrar al motor)").
+    Se mantiene solo mientras la UI use los endpoints viejos. Lo nuevo es
+    `tasks.design_elements.run_element_design` (orquesta `engine.design`) expuesto en
+    `/api/v1/.../element-designs`.
 """
 
 from __future__ import annotations

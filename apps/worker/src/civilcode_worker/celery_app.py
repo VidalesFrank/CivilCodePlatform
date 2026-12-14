@@ -17,6 +17,7 @@ app = Celery(
         "civilcode_worker.tasks.design_columns",
         "civilcode_worker.tasks.design_walls",
         "civilcode_worker.tasks.design_footings",
+        "civilcode_worker.tasks.design_elements",
     ],
 )
 
