@@ -41,6 +41,7 @@ from .column import draw_column_schedule, ColumnTypeData, ColumnTramo
 from .pile import draw_pile_schedule, PileTypeData, PileStirrupZone
 from .joist import draw_joist_detail, JoistDetailData
 from .stair import draw_stair_detail, StairDetailData, StairFlight
+from .hook_tables import draw_hook_tables, HookTableOptions
 
 __all__ = [
     "LAYERS",
@@ -54,6 +55,7 @@ __all__ = [
     "BeamDetailData",
     "ColumnTypeData",
     "ColumnTramo",
+    "HookTableOptions",
     "JoistDetailData",
     "PileStirrupZone",
     "PileTypeData",
@@ -63,6 +65,7 @@ __all__ = [
     "define_blocks",
     "draw_beam_detail",
     "draw_column_schedule",
+    "draw_hook_tables",
     "draw_joist_detail",
     "draw_pile_schedule",
     "draw_stair_detail",
