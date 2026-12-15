@@ -54,6 +54,7 @@ from .quantities import (
     QuantitiesLevelRow,
     REBAR_WEIGHT_KG_M,
 )
+from .joint import draw_joint_detail, JointDetailData, BeamAtJoint
 
 __all__ = [
     "LAYERS",
@@ -67,6 +68,7 @@ __all__ = [
     "BeamDetailData",
     "ColumnTypeData",
     "ColumnTramo",
+    "BeamAtJoint",
     "BeamLine",
     "ColumnInPlan",
     "Foundation",
@@ -75,6 +77,7 @@ __all__ = [
     "HookTableOptions",
     "JoistDetailData",
     "JoistLine",
+    "JointDetailData",
     "PileStirrupZone",
     "PileTypeData",
     "PlanData",
@@ -88,6 +91,7 @@ __all__ = [
     "draw_beam_detail",
     "draw_column_schedule",
     "draw_hook_tables",
+    "draw_joint_detail",
     "draw_joist_detail",
     "draw_pile_schedule",
     "draw_plan",
