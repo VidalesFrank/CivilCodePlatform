@@ -70,6 +70,7 @@ from .metal_connections import (
     BasePlateData,
     WeldedConnectionData,
 )
+from .footing import draw_footing_detail, FootingDetailData
 
 __all__ = [
     "LAYERS",
@@ -88,6 +89,7 @@ __all__ = [
     "BeamLine",
     "ColumnInPlan",
     "EpoxyAnchorData",
+    "FootingDetailData",
     "Foundation",
     "GridAxisX",
     "GridAxisY",
@@ -112,6 +114,7 @@ __all__ = [
     "draw_beam_detail",
     "draw_column_schedule",
     "draw_epoxy_anchor_detail",
+    "draw_footing_detail",
     "draw_hook_tables",
     "draw_joint_detail",
     "draw_joist_detail",
