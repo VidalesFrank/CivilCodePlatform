@@ -38,6 +38,9 @@ from .dims import aligned_dim, splice_dim
 from .title_block import draw_title_block
 from .beam import draw_beam_detail, BeamDetailData
 from .column import draw_column_schedule, ColumnTypeData, ColumnTramo
+from .pile import draw_pile_schedule, PileTypeData, PileStirrupZone
+from .joist import draw_joist_detail, JoistDetailData
+from .stair import draw_stair_detail, StairDetailData, StairFlight
 
 __all__ = [
     "LAYERS",
@@ -51,10 +54,18 @@ __all__ = [
     "BeamDetailData",
     "ColumnTypeData",
     "ColumnTramo",
+    "JoistDetailData",
+    "PileStirrupZone",
+    "PileTypeData",
+    "StairDetailData",
+    "StairFlight",
     "aligned_dim",
     "define_blocks",
     "draw_beam_detail",
     "draw_column_schedule",
+    "draw_joist_detail",
+    "draw_pile_schedule",
+    "draw_stair_detail",
     "draw_title_block",
     "setup_cc_document",
     "splice_dim",
