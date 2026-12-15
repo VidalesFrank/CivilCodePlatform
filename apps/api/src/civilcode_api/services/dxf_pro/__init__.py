@@ -64,6 +64,12 @@ from .details import (
     WallJunctionData,
     PipeThroughData,
 )
+from .metal_connections import (
+    draw_base_plate_detail,
+    draw_welded_connection_detail,
+    BasePlateData,
+    WeldedConnectionData,
+)
 
 __all__ = [
     "LAYERS",
@@ -77,6 +83,7 @@ __all__ = [
     "BeamDetailData",
     "ColumnTypeData",
     "ColumnTramo",
+    "BasePlateData",
     "BeamAtJoint",
     "BeamLine",
     "ColumnInPlan",
@@ -98,8 +105,10 @@ __all__ = [
     "StairDetailData",
     "StairFlight",
     "WallJunctionData",
+    "WeldedConnectionData",
     "aligned_dim",
     "define_blocks",
+    "draw_base_plate_detail",
     "draw_beam_detail",
     "draw_column_schedule",
     "draw_epoxy_anchor_detail",
@@ -114,6 +123,7 @@ __all__ = [
     "draw_title_block",
     "draw_wall_l_junction",
     "draw_wall_t_junction",
+    "draw_welded_connection_detail",
     "setup_cc_document",
     "splice_dim",
     "write_dxf",
