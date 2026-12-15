@@ -38,9 +38,10 @@ import {
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { ColumnSectionSVG } from './ColumnSectionSVG'
 import { DesignResultsList } from './DesignResults'
 import { JsonField, SchemaForm, seedValue } from './SchemaForm'
-import { type JsonObject } from './schema-utils'
+import { type JsonObject, isObj } from './schema-utils'
 import { revisionStatusText, useProjectRevisions } from './useProjectRevisions'
 
 type Origen = 'model' | 'manual'
@@ -459,12 +460,39 @@ export function RevisionWorkspace({
               </FormField>
             )}
             {reinSchema ? (
-              <SchemaForm
-                schema={reinSchema}
-                value={reinforcement}
-                onChange={setReinforcement}
-                idPrefix="rev-rein"
-              />
+              elementType === 'column' ? (
+                <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+                  <SchemaForm
+                    schema={reinSchema}
+                    value={reinforcement}
+                    onChange={setReinforcement}
+                    idPrefix="rev-rein"
+                  />
+                  <div className="lg:sticky lg:top-4 lg:self-start">
+                    <ColumnSectionSVG
+                      geometry={columnGeometryFromInputs(input, effectiveOrigen)}
+                      longitudinal={
+                        isObj(reinforcement?.longitudinal)
+                          ? (reinforcement.longitudinal as never)
+                          : {}
+                      }
+                      transverse={
+                        isObj(reinforcement?.transverse)
+                          ? (reinforcement.transverse as never)
+                          : null
+                      }
+                      dissipation={dissipation || undefined}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <SchemaForm
+                  schema={reinSchema}
+                  value={reinforcement}
+                  onChange={setReinforcement}
+                  idPrefix="rev-rein"
+                />
+              )
             ) : (
               <Alert variant="warning">
                 El tipo <code>{elementType}</code> no expone schema de refuerzo. No se puede revisar
@@ -569,4 +597,29 @@ export function RevisionWorkspace({
       </PageBody>
     </div>
   )
+}
+
+/**
+ * Extrae geometría de columna para el SVG en vivo, sin importar si la entrada
+ * fue manual (`input.geometry`) o si estamos en modo modelo (sin input local).
+ * En modo modelo las dimensiones vienen del adapter al ejecutar; mientras tanto
+ * el SVG muestra placeholder.
+ */
+function columnGeometryFromInputs(input: JsonObject, origen: 'model' | 'manual') {
+  if (origen !== 'manual') return {}
+  const g = isObj(input?.geometry) ? (input.geometry as JsonObject) : input
+  if (!isObj(g)) return {}
+  return {
+    shape: typeof g.shape === 'string' ? g.shape : 'rect',
+    t2_mm: numOrNull(g.t2_mm),
+    t3_mm: numOrNull(g.t3_mm),
+    D_mm: numOrNull(g.D_mm),
+    clear_cover_mm: numOrNull(g.clear_cover_mm),
+  }
+}
+
+function numOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null
+  const n = typeof v === 'number' ? v : Number.parseFloat(String(v))
+  return Number.isFinite(n) ? n : null
 }
