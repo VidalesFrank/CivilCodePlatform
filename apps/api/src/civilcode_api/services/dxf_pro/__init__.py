@@ -1,0 +1,58 @@
+"""Motor DXF profesional CC_* (CivilCode) — portado de PlataformaDespieceVigas.
+
+Decisiones de arquitectura (coherentes con el paquete de planos del CDI Chigorodó
+que la empresa entrega hoy en AutoCAD):
+
+- **Unidades**: metros nativos. `$INSUNITS=6`. No se escala en la salida; los
+  elementos se dibujan con sus dimensiones reales.
+- **Capas CC_\\***: nombres canónicos con colores ACI y linetypes definidos
+  (`CC_VIGAS`, `CC_COLUMNAS`, `CC_REFUERZO`, `CC_COTAS`, `CC_EJES`,
+  `CC_CIRCULO_EJES`, `CC_ESTRIBOS`, `CC_TEXTO`, `CC_TITULO`, `CC_PROYECCION`).
+- **Blocks reutilizables**: `CC_B_Eje` (círculo + ATTDEF LABEL),
+  `CC_B_Estribo_A` / `CC_B_Estribo_B` (óvalo + ATTDEFs QTY/SPEC).
+- **Cotas aligned editables**: `DIMENSION` tipo `AcDbAlignedDimension`, estilos
+  `CC_DIM` y `CC_DIM_SPLICE`. No son texto plano — se editan como cualquier
+  cota de AutoCAD.
+- **Alturas de texto canónicas**: 0.15 m texto normal, 0.22 m destacado, 0.10 m
+  estribos.
+
+Uso:
+    from .dxf_pro import setup_cc_document, draw_title_block
+    doc, msp = setup_cc_document()
+    draw_title_block(msp, …)
+    # dibujar detalle con las capas CC_*
+    bytes_out = write_dxf(doc)
+"""
+
+from .document import (
+    LAYERS,
+    DIM_STYLES,
+    TEXT_STYLE,
+    TEXT_HEIGHT,
+    TEXT_HEIGHT_BIG,
+    setup_cc_document,
+    write_dxf,
+)
+from .blocks import EJE_BLOCK, ESTRIBO_A_BLOCK, ESTRIBO_B_BLOCK, define_blocks
+from .dims import aligned_dim, splice_dim
+from .title_block import draw_title_block
+from .beam import draw_beam_detail, BeamDetailData
+
+__all__ = [
+    "LAYERS",
+    "DIM_STYLES",
+    "TEXT_STYLE",
+    "TEXT_HEIGHT",
+    "TEXT_HEIGHT_BIG",
+    "EJE_BLOCK",
+    "ESTRIBO_A_BLOCK",
+    "ESTRIBO_B_BLOCK",
+    "BeamDetailData",
+    "aligned_dim",
+    "define_blocks",
+    "draw_beam_detail",
+    "draw_title_block",
+    "setup_cc_document",
+    "splice_dim",
+    "write_dxf",
+]
