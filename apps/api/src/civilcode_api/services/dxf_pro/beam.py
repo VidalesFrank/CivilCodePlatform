@@ -2,15 +2,16 @@
 
 Replica el formato del paquete CDI Chigorodó:
 - Contorno de viga en `CC_VIGAS`.
-- Barras longitudinales como LWPOLYLINE con ganchos integrados (`CC_REFUERZO`).
+- **Barras longitudinales** con **ganchos integrados** como LWPOLYLINE con
+  bulges (arcos de 90°). Pata del gancho 12·db según NSR-10 C.7.1.
+- **Bastones** (barras superiores cortas) apilados sobre las barras corridas
+  con cota de longitud.
+- **Traslapos** como `splice_dim` con texto `TR L=0.xx`.
 - Estribos como óvalos (block `CC_B_Estribo_A/B`) con cantidad y especificación
   editables vía ATTDEFs.
 - Cotas aligned editables (`CC_COTAS`).
 - Ejes por tramo con block `CC_B_Eje`.
 - Marco de título compacto con nombre de la viga y resumen f'c / fy / recubrimiento.
-
-Entrada: dataclass `BeamDetailData` que el adapter del motor rellena desde el
-`DesignResult` del motor Python.
 """
 
 from __future__ import annotations
@@ -20,8 +21,87 @@ from ezdxf.enums import TextEntityAlignment
 from ezdxf.layouts import Modelspace
 
 from .blocks import insert_eje, insert_estribo
-from .dims import aligned_dim
+from .dims import aligned_dim, splice_dim
 from .document import LAYERS, TEXT_STYLE, TEXT_HEIGHT, TEXT_HEIGHT_BIG
+
+
+# ─────────────────────────── Helpers de refuerzo con ganchos
+
+# Longitud de pata del gancho por calibre (m). NSR-10 C.7.1: extensión = 12·db
+# para barras longitudinales. Redondeado a 5 cm comercial por calibre.
+_HOOK_LEG_BY_BAR: dict[str, float] = {
+    "#3": 0.15, "#4": 0.20, "#5": 0.25, "#6": 0.30,
+    "#7": 0.35, "#8": 0.40, "#9": 0.45, "#10": 0.50,
+}
+# Radio interno del doblez (m) — aproxima 6·db para longitudinales.
+_HOOK_RADIUS_BY_BAR: dict[str, float] = {
+    "#3": 0.06, "#4": 0.08, "#5": 0.10, "#6": 0.12,
+    "#7": 0.14, "#8": 0.16, "#9": 0.18, "#10": 0.20,
+}
+
+
+def _bar_polyline_with_hooks(
+    msp,
+    x_start: float, y: float, x_end: float,
+    *,
+    hook_down_at_start: bool = True,
+    hook_down_at_end: bool = True,
+    bar_label: str = "#5",
+    layer: str = LAYERS.REFUERZO,
+) -> None:
+    """Dibuja una barra como LWPOLYLINE con ganchos a 90° integrados.
+
+    Los ganchos apuntan hacia abajo si `hook_down_at_start/end=True` (barras
+    superiores). Si fuesen inferiores se dibujaría con `False` y el gancho
+    apuntaría hacia arriba — ezdxf no requiere más que invertir el signo de la
+    pata.
+    """
+    leg = _HOOK_LEG_BY_BAR.get(bar_label, 0.20)
+    sign = -1.0 if hook_down_at_start else 1.0
+    # Vértices con bulges de 1 (arco de 90° CCW cuando la polyline va en +x).
+    # La convención ezdxf: bulge > 0 gira CCW; en el extremo izquierdo el bulge
+    # debe ser negativo para que el arco quede hacia abajo.
+    sign_end = -1.0 if hook_down_at_end else 1.0
+    verts = [
+        (x_start, y + sign * leg, 0, 0, 0),            # fin del gancho izquierdo
+        (x_start, y, 0, 0, sign),                       # esquina sup del arco CI
+        (x_end, y, 0, 0, sign_end),                     # esquina sup del arco CD
+        (x_end, y + sign_end * leg, 0, 0, 0),           # fin del gancho derecho
+    ]
+    msp.add_lwpolyline(
+        verts,
+        format="xyseb",
+        dxfattribs={"layer": layer},
+    )
+
+
+def _draw_baston(
+    msp,
+    x_center: float, y: float,
+    length_m: float, caption: str,
+) -> None:
+    """Dibuja un bastón (barra corta) sobre las barras corridas con su cota."""
+    x_a = x_center - length_m / 2
+    x_b = x_center + length_m / 2
+    # Pequeño offset vertical sobre la línea de las barras corridas
+    y_baston = y + 0.07
+    msp.add_line((x_a, y_baston), (x_b, y_baston),
+                 dxfattribs={"layer": LAYERS.REFUERZO})
+    if caption:
+        msp.add_text(
+            caption,
+            dxfattribs={"layer": LAYERS.REFUERZO, "style": TEXT_STYLE, "height": TEXT_HEIGHT * 0.85},
+        ).set_placement(
+            (x_center, y_baston + 0.03),
+            align=TextEntityAlignment.BOTTOM_CENTER,
+        )
+    # Cota de la longitud por debajo del bastón
+    aligned_dim(
+        msp,
+        (x_a, y_baston),
+        (x_b, y_baston),
+        (x_center, y_baston - 0.12),
+    )
 
 
 # ─────────────────────────── Modelo de datos
@@ -33,13 +113,19 @@ class BeamSpan:
     length_m: float
     axis_label_left: str   # etiqueta del eje izquierdo (p. ej. "A")
     axis_label_right: str  # etiqueta del eje derecho
-    # Bastones y barras corridas en cada tramo (ver layout abajo).
+    # Textos de armado por tramo (información legible).
     top_bars: str = ""       # descripción, ej. "2#5 + 1#5 (bastón)"
     bottom_bars: str = ""    # ej. "3#5"
     # Estribos: cantidad y especificación por zona (lo_left / central / lo_right).
     stirrups_lo_left: tuple[int, str] = (0, "")   # (qty, "E#3@10cm")
     stirrups_central: tuple[int, str] = (0, "")
     stirrups_lo_right: tuple[int, str] = (0, "")
+    # Bastones (barras superiores cortas) con su longitud y posición relativa.
+    # Lista de (longitud_m, offset_desde_apoyo_izq_m, caption). Si vacía, no se dibujan.
+    bastones_sup: list[tuple[float, float, str]] = field(default_factory=list)
+    # Traslapos de barras corridas sup/inf (lista de (x_centro_m, L_traslapo_m, caption)).
+    traslapos_sup: list[tuple[float, float, str]] = field(default_factory=list)
+    traslapos_inf: list[tuple[float, float, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -136,16 +222,22 @@ def draw_beam_detail(
         dxfattribs={"layer": LAYERS.VIGAS, "closed": 1},
     )
 
-    # Barras longitudinales horizontales (una línea sup, una inf — simplificado)
-    msp.add_line(
-        (x_cursor + 0.10, oy + Y_TOP - BAR_OFF_TOP),
-        (beam_x_end - 0.10, oy + Y_TOP - BAR_OFF_TOP),
-        dxfattribs={"layer": LAYERS.REFUERZO},
+    # Barras longitudinales (polyline con ganchos a 90° integrados).
+    y_bar_top = oy + Y_TOP - BAR_OFF_TOP
+    y_bar_bot = oy + Y_BOT + BAR_OFF_BOT
+    # Corridas superiores: ganchos hacia abajo
+    _bar_polyline_with_hooks(
+        msp,
+        x_cursor + 0.05, y_bar_top, beam_x_end - 0.05,
+        hook_down_at_start=True, hook_down_at_end=True,
+        bar_label="#5",
     )
-    msp.add_line(
-        (x_cursor + 0.10, oy + Y_BOT + BAR_OFF_BOT),
-        (beam_x_end - 0.10, oy + Y_BOT + BAR_OFF_BOT),
-        dxfattribs={"layer": LAYERS.REFUERZO},
+    # Corridas inferiores: ganchos hacia arriba
+    _bar_polyline_with_hooks(
+        msp,
+        x_cursor + 0.05, y_bar_bot, beam_x_end - 0.05,
+        hook_down_at_start=False, hook_down_at_end=False,
+        bar_label="#5",
     )
 
     # 3) Por cada tramo: ejes + cotas + estribos + textos de armado
@@ -219,6 +311,31 @@ def draw_beam_detail(
             ).set_placement(
                 (center_mid, oy + Y_BOT - 0.08),
                 align=TextEntityAlignment.TOP_CENTER,
+            )
+
+        # Bastones superiores del tramo (longitud + caption)
+        for length_m, offset_m, caption in span.bastones_sup:
+            x_center_baston = x_cur + offset_m
+            _draw_baston(msp, x_center_baston, y_bar_top + 0.02, length_m, caption)
+
+        # Traslapos: splice_dim con texto TR L=xx
+        for x_offset, L, caption in span.traslapos_sup:
+            x_mid = x_cur + x_offset
+            splice_dim(
+                msp,
+                (x_mid - L / 2, y_bar_top),
+                (x_mid + L / 2, y_bar_top),
+                (x_mid, y_bar_top + 0.14),
+                caption or f"TR L={L:.2f}",
+            )
+        for x_offset, L, caption in span.traslapos_inf:
+            x_mid = x_cur + x_offset
+            splice_dim(
+                msp,
+                (x_mid - L / 2, y_bar_bot),
+                (x_mid + L / 2, y_bar_bot),
+                (x_mid, y_bar_bot - 0.14),
+                caption or f"TR L={L:.2f}",
             )
 
         x_cur = x_next

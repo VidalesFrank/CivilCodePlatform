@@ -590,11 +590,15 @@ async def download_element_design_dxf(
     design_id: UUID,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    style: str = Query(default="baseline", description="'baseline' (ficha para todos los tipos) o 'professional' (despiece CC_* para beam/column)"),
 ) -> StreamingResponse:
-    """Descarga una ficha DXF del diseño (o revisión) con los datos clave.
+    """Descarga DXF del diseño/revisión.
 
-    Baseline uniforme para TODOS los tipos — F8b especializa beam/column con
-    sección, barras, estribos y despiece profesional.
+    Dos estilos:
+    - `baseline` (default): ficha tabular uniforme para TODOS los tipos.
+    - `professional`: despiece estilo CDI Chigorodó (CC_\\* capas, bloques,
+      cotas aligned). Hoy disponible para `beam` y `column`; para otros tipos
+      cae al baseline automáticamente.
     """
     row = await _load_design(db, user, design_id)
     if row.status not in ("ok", "warn", "fail"):
@@ -610,23 +614,38 @@ async def download_element_design_dxf(
     except Exception:  # noqa: BLE001
         type_label = row.element_type
 
-    content = generate_element_design_dxf(
-        element_type=row.element_type,
-        element_type_label=type_label,
-        design_label=row.label or "",
-        design_id=str(row.id),
-        mode=row.mode,
-        dissipation=row.dissipation,
-        status=row.status,
-        governing=(row.result or {}).get("governing") if row.result else None,
-        result=row.result,
-        provided_reinforcement=row.provided_reinforcement,
-        project_code=project.code if project else "",
-        project_name=project.name if project else "",
-        confianza=row.confianza,
-        fuente=row.fuente,
-        plano_ref=row.plano_ref,
-    )
+    if style == "professional" and row.element_type in ("beam", "column"):
+        from ..services.dxf_pro_adapters import build_professional_dxf
+
+        content = build_professional_dxf(
+            element_type=row.element_type,
+            design_label=row.label or "",
+            dissipation=row.dissipation,
+            result=row.result,
+            provided_reinforcement=row.provided_reinforcement,
+            manual_input=row.manual_input,
+            project_code=project.code if project else "",
+            project_name=project.name if project else "",
+            project_client=project.client if project else "",
+        )
+    else:
+        content = generate_element_design_dxf(
+            element_type=row.element_type,
+            element_type_label=type_label,
+            design_label=row.label or "",
+            design_id=str(row.id),
+            mode=row.mode,
+            dissipation=row.dissipation,
+            status=row.status,
+            governing=(row.result or {}).get("governing") if row.result else None,
+            result=row.result,
+            provided_reinforcement=row.provided_reinforcement,
+            project_code=project.code if project else "",
+            project_name=project.name if project else "",
+            confianza=row.confianza,
+            fuente=row.fuente,
+            plano_ref=row.plano_ref,
+        )
     filename = (
         f"{'revision' if row.mode == 'check' else 'diseno'}_{row.element_type}_"
         f"{(row.label or str(row.id)[:8]).replace(' ', '_').replace('/', '-')}.dxf"

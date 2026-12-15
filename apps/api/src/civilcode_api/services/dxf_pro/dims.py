@@ -33,17 +33,21 @@ def aligned_dim(
     *,
     override_text: str | None = None,
 ) -> None:
-    """Cota alineada entre p1 y p2 con la línea de cota pasando por `dim_line_through`."""
+    """Cota alineada entre p1 y p2 con la línea de cota pasando por `dim_line_through`.
+
+    `override_text`:
+        - `None`: texto automático (medida calculada).
+        - `"TR L=0.90"` o cualquier string: texto fijo.
+    """
     distance = _perpendicular_distance(p1, p2, dim_line_through)
     dim = msp.add_aligned_dim(
         p1=p1,
         p2=p2,
         distance=distance,
+        text="<>" if override_text is None else override_text,
         dimstyle=DIM_STYLES.DEFAULT,
         dxfattribs={"layer": LAYERS.COTAS},
     )
-    if override_text is not None:
-        dim.dxf.text = override_text
     dim.render()
 
 
@@ -60,8 +64,8 @@ def splice_dim(
         p1=p1,
         p2=p2,
         distance=distance,
+        text=text,
         dimstyle=DIM_STYLES.SPLICE,
         dxfattribs={"layer": LAYERS.COTAS},
     )
-    dim.dxf.text = text
     dim.render()

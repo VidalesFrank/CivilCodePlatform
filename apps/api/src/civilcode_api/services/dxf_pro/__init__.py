@@ -37,6 +37,7 @@ from .blocks import EJE_BLOCK, ESTRIBO_A_BLOCK, ESTRIBO_B_BLOCK, define_blocks
 from .dims import aligned_dim, splice_dim
 from .title_block import draw_title_block
 from .beam import draw_beam_detail, BeamDetailData
+from .column import draw_column_schedule, ColumnTypeData, ColumnTramo
 
 __all__ = [
     "LAYERS",
@@ -48,9 +49,12 @@ __all__ = [
     "ESTRIBO_A_BLOCK",
     "ESTRIBO_B_BLOCK",
     "BeamDetailData",
+    "ColumnTypeData",
+    "ColumnTramo",
     "aligned_dim",
     "define_blocks",
     "draw_beam_detail",
+    "draw_column_schedule",
     "draw_title_block",
     "setup_cc_document",
     "splice_dim",
