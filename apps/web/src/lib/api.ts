@@ -1063,6 +1063,9 @@ export interface DesignResultJson {
   reinforcement_type: string | null
 }
 
+export type Confianza = 'baja' | 'normal' | 'alta'
+export type RevisionFuente = 'manual' | 'import' | 'plano'
+
 export interface ElementDesignSummary {
   id: string
   batch_id: string
@@ -1084,6 +1087,10 @@ export interface ElementDesignSummary {
   started_at: string | null
   completed_at: string | null
   created_at: string
+  // Revisión (null si mode === 'design')
+  confianza?: Confianza | null
+  fuente?: RevisionFuente | null
+  plano_ref?: string | null
 }
 
 export interface SettingsSnapshot {
@@ -1124,6 +1131,9 @@ export interface CreateElementDesignBody {
   input?: Record<string, unknown> | null
   demands?: Record<string, unknown>[] | null
   reinforcement?: Record<string, unknown> | null
+  confianza?: Confianza | null
+  fuente?: RevisionFuente | null
+  plano_ref?: string | null
   run?: boolean
 }
 
@@ -1142,12 +1152,16 @@ export interface RerunElementDesignBody {
   reinforcement?: Record<string, unknown> | null
   clear_reinforcement?: boolean
   refresh_project_settings?: boolean
+  confianza?: Confianza | null
+  fuente?: RevisionFuente | null
+  plano_ref?: string | null
 }
 
 export interface ElementDesignFilter {
   element_type?: string
   building_revision_id?: string
   status?: string
+  mode?: 'design' | 'check'
   batch_id?: string
   limit?: number
 }
@@ -1174,4 +1188,31 @@ export const elementDesigns = {
     }),
   remove: (id: string, batch = false) =>
     api<void>(`/api/v1/element-designs/${id}${batch ? '?batch=true' : ''}`, { method: 'DELETE' }),
+  /** Descarga la memoria .docx de una revisión. Sólo válido si mode === 'check' y status final. */
+  async downloadRevisionReport(id: string, filename?: string): Promise<void> {
+    const res = await fetch(`${API_BASE}/api/v1/element-designs/${id}/report?format=docx`, {
+      credentials: 'include',
+    })
+    if (!res.ok) {
+      const text = await res.text()
+      const body = text ? safeJson(text) : null
+      const message =
+        body && typeof body === 'object' && 'detail' in body
+          ? String((body as { detail: unknown }).detail)
+          : `HTTP ${res.status}`
+      throw new ApiError(res.status, message, body)
+    }
+    const blob = await res.blob()
+    const disposition = res.headers.get('content-disposition') || ''
+    const match = disposition.match(/filename="?([^";]+)"?/i)
+    const name = filename ?? match?.[1] ?? `revision-${id.slice(0, 8)}.docx`
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
 }

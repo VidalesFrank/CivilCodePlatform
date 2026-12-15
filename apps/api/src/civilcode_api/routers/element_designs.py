@@ -22,6 +22,7 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +45,7 @@ from ..models.project import Project
 from ..models.structure import Level
 from ..models.user import User
 from ..services.design_settings import inherit, no_inheritance
+from ..services.revision_report import build_revision_docx
 from ..schemas.element_design import (
     CreateElementDesignRequest,
     CreateElementDesignResponse,
@@ -152,6 +154,9 @@ def _summary(row: ElementDesign) -> dict[str, Any]:
         "started_at": row.started_at,
         "completed_at": row.completed_at,
         "created_at": row.created_at,
+        "confianza": row.confianza,
+        "fuente": row.fuente,
+        "plano_ref": row.plano_ref,
     }
 
 
@@ -281,6 +286,7 @@ async def create_element_design(
             "building_revision_id es obligatorio para armar el diseño desde el modelo",
         )
 
+    is_check = body.reinforcement is not None
     row = ElementDesign(
         id=uuid4(),
         project_id=project.id,
@@ -289,7 +295,7 @@ async def create_element_design(
         batch_id=uuid4(),
         element_type=spec.element_type,
         label=body.label,
-        mode="check" if body.reinforcement is not None else "design",
+        mode="check" if is_check else "design",
         dissipation=eff["dissipation"],
         scope=scope,
         element_ids=scope.get("element_ids", []),
@@ -301,6 +307,10 @@ async def create_element_design(
         provided_reinforcement=body.reinforcement,
         status="pending",
         adapter_notes=[],
+        # Tags de revisión: sólo persisten si está en modo check.
+        confianza=body.confianza if is_check else None,
+        fuente=body.fuente if is_check else None,
+        plano_ref=body.plano_ref if is_check else None,
     )
     db.add(row)
     await db.commit()
@@ -321,6 +331,7 @@ async def list_element_designs(
     element_type: str | None = Query(default=None),
     building_revision_id: UUID | None = Query(default=None),
     status_: str | None = Query(default=None, alias="status"),
+    mode: str | None = Query(default=None, description="'design' | 'check' para separar diseños y revisiones"),
     batch_id: UUID | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
@@ -332,6 +343,10 @@ async def list_element_designs(
         q = q.where(ElementDesign.building_revision_id == building_revision_id)
     if status_:
         q = q.where(ElementDesign.status == status_)
+    if mode:
+        if mode not in ("design", "check"):
+            raise HTTPException(HTTP_422, f"mode debe ser 'design' o 'check', no {mode!r}")
+        q = q.where(ElementDesign.mode == mode)
     if batch_id:
         q = q.where(ElementDesign.batch_id == batch_id)
     q = q.order_by(ElementDesign.created_at.desc(), ElementDesign.label).limit(limit).offset(offset)
@@ -391,6 +406,18 @@ async def rerun_element_design(
         row.manual_demands = body.demands
     row.provided_reinforcement = reinforcement
     row.mode = "check" if reinforcement is not None else "design"
+    # Tags de revisión: si en el rerun quedó en modo check, actualizar; si pasa a design, limpiar.
+    if row.mode == "check":
+        if body.confianza is not None:
+            row.confianza = body.confianza
+        if body.fuente is not None:
+            row.fuente = body.fuente
+        if body.plano_ref is not None:
+            row.plano_ref = body.plano_ref
+    else:
+        row.confianza = None
+        row.fuente = None
+        row.plano_ref = None
     row.status = "pending"
     row.error = None
     row.result = None
@@ -400,6 +427,83 @@ async def rerun_element_design(
     await _dispatch(db, row.id)
     await db.refresh(row)
     return _public(row)
+
+
+@router.get("/element-designs/{design_id}/report")
+async def download_revision_report(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    format: str = Query(default="docx", description="Formato: docx (sólo soportado hoy)"),
+) -> StreamingResponse:
+    """Descarga la memoria de revisión como .docx.
+
+    Hoy sólo se soporta `mode="check"`: el reporte está diseñado para revisión estructural.
+    El flujo de diseño tiene su propia memoria (PDF/DXF) en los módulos específicos.
+    """
+    if format != "docx":
+        raise HTTPException(HTTP_422, f"Formato no soportado: {format!r}. Use 'docx'.")
+    row = await _load_design(db, user, design_id)
+    if row.mode != "check":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "La memoria de revisión sólo está disponible para diseños en modo 'check'. "
+            "Para el flujo de diseño use el reporte PDF/DXF del módulo correspondiente.",
+        )
+    if row.status not in ("ok", "warn", "fail"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"La revisión está en estado '{row.status}'. Espere a que termine antes de "
+            "descargar la memoria.",
+        )
+
+    project = await db.get(Project, row.project_id)
+    # Etiqueta amigable del tipo (coincide con el módulo del motor).
+    try:
+        spec = get_spec(row.element_type)
+        type_label = (spec.code or row.element_type).capitalize()
+    except Exception:  # noqa: BLE001
+        type_label = row.element_type
+
+    rev_label: str | None = None
+    if row.building_revision_id is not None:
+        revision = await db.get(BuildingRevision, row.building_revision_id)
+        building = await db.get(Building, revision.building_id) if revision else None
+        if revision and building:
+            rev_label = f"{building.label or building.id} — {revision.tag or revision.id}"
+
+    content = build_revision_docx(
+        project_name=project.name if project else "",
+        project_code=project.code if project else "",
+        element_type=row.element_type,
+        element_type_label=type_label,
+        design_label=row.label or "",
+        design_mode=row.mode,
+        dissipation=row.dissipation,
+        status=row.status,
+        governing=(row.result or {}).get("governing") if row.result else None,
+        result=row.result,
+        provided_reinforcement=row.provided_reinforcement,
+        confianza=row.confianza,
+        fuente=row.fuente,
+        plano_ref=row.plano_ref,
+        created_at=row.created_at,
+        completed_at=row.completed_at,
+        building_revision_label=rev_label,
+        module_version=row.module_version,
+    )
+
+    filename_bits = [
+        "revision",
+        row.element_type,
+        (row.label or str(row.id)[:8]).replace(" ", "_").replace("/", "-"),
+    ]
+    filename = "_".join(filename_bits) + ".docx"
+    return StreamingResponse(
+        iter([content]),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.delete("/element-designs/{design_id}", status_code=status.HTTP_204_NO_CONTENT)

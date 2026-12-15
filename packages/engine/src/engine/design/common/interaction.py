@@ -213,6 +213,20 @@ def _limits(sec: Section, mat: Materials) -> tuple[float, float, float, float]:
     return P0, phi_c * k * P0, Pnt, PHI_TENSION_CONTROLLED * Pnt
 
 
+def limits(sec: Section, mat: Materials) -> tuple[float, float, float, float]:
+    """Límites axiales de la sección (kN): (P₀, φPn,max, Pnt, φPnt).
+
+    P₀ = 0.85·f'c·(Ag − Ast) + fy·Ast                    (C.10.3.6, carga axial nominal pura).
+    φPn,max = φ·k·P₀  con k = 0.80 (estribos) o 0.85 (espiral) (meseta C.10.3.6).
+    Pnt = −fy·Ast                                         (tracción nominal pura).
+    φPnt = 0.9·Pnt                                        (controlada por tracción, C.9.3.2).
+
+    API pública de `_limits` para `engine.capacity.column`. No calcula φ a nivel biaxial
+    (ese φ es el de compresión pura); el φ variable con εt está en cada PMPoint.
+    """
+    return _limits(sec, mat)
+
+
 def _state(sec: Section, mat: Materials, nx: float, ny: float, c: float) -> PMPoint:
     """Resultantes para eje neutro perpendicular a n=(nx,ny) (n apunta a la fibra comprimida)."""
     fc, fy, Es = mat.fc_MPa, mat.fy_MPa, mat.Es_MPa

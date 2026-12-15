@@ -5,6 +5,8 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 Dissipation = Literal["DES", "DMO", "DMI"]
+Confianza = Literal["baja", "normal", "alta"]
+Fuente = Literal["manual", "import", "plano"]
 
 
 class CreateElementDesignRequest(BaseModel):
@@ -43,6 +45,21 @@ class CreateElementDesignRequest(BaseModel):
     input: dict[str, Any] | None = None
     demands: list[dict[str, Any]] | None = None
     reinforcement: dict[str, Any] | None = None
+    # Tags de revisión: sólo relevantes cuando se envía `reinforcement` (modo check).
+    confianza: Confianza | None = Field(
+        default=None,
+        description="Confiabilidad del refuerzo capturado del plano (baja/normal/alta). "
+                    "Sólo usado si viene `reinforcement`.",
+    )
+    fuente: Fuente | None = Field(
+        default=None,
+        description="Origen del refuerzo: manual (formulario), import (plantilla CSV/JSON), "
+                    "plano (extracción desde PDF/imagen). Sólo usado si viene `reinforcement`.",
+    )
+    plano_ref: str | None = Field(
+        default=None, max_length=128,
+        description="Referencia del plano as-built (nombre, código o hipervínculo). Trazabilidad.",
+    )
     run: bool = Field(default=True, description="Encolar el diseño de inmediato")
 
 
@@ -61,6 +78,9 @@ class RerunElementDesignRequest(BaseModel):
     reinforcement: dict[str, Any] | None = None
     clear_reinforcement: bool = False
     refresh_project_settings: bool = True
+    confianza: Confianza | None = None
+    fuente: Fuente | None = None
+    plano_ref: str | None = Field(default=None, max_length=128)
 
 
 class ElementDesignSummary(BaseModel):
@@ -84,6 +104,10 @@ class ElementDesignSummary(BaseModel):
     started_at: datetime | None
     completed_at: datetime | None
     created_at: datetime
+    # Tags de revisión (null en diseño).
+    confianza: Confianza | None = None
+    fuente: Fuente | None = None
+    plano_ref: str | None = None
 
 
 class ElementDesignPublic(ElementDesignSummary):

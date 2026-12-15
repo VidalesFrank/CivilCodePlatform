@@ -102,6 +102,11 @@ export interface DesignResultsListProps {
   refreshKey?: number
   /** Diseño a abrir de entrada. */
   openId?: string | null
+  /** Filtrar por modo: 'design' muestra sólo diseños; 'check' sólo revisiones. */
+  mode?: 'design' | 'check'
+  /** Mensaje del empty state cuando no hay resultados. */
+  emptyTitle?: string
+  emptyDescription?: string
 }
 
 export function DesignResultsList({
@@ -111,6 +116,9 @@ export function DesignResultsList({
   typeDetail,
   refreshKey,
   openId,
+  mode,
+  emptyTitle,
+  emptyDescription,
 }: DesignResultsListProps) {
   const { toast } = useToast()
   const [rows, setRows] = useState<ElementDesignSummary[]>([])
@@ -124,6 +132,7 @@ export function DesignResultsList({
       const list = await designsApi.list(projectId, {
         element_type: elementType,
         building_revision_id: revisionId ?? undefined,
+        mode,
         limit: 500,
       })
       setRows(list)
@@ -135,7 +144,7 @@ export function DesignResultsList({
     } finally {
       setLoading(false)
     }
-  }, [projectId, elementType, revisionId])
+  }, [projectId, elementType, revisionId, mode])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey fuerza recarga
   useEffect(() => {
@@ -190,8 +199,11 @@ export function DesignResultsList({
     return (
       <EmptyState
         size="sm"
-        title="Aún no hay diseños"
-        description={`Cuando diseñe ${meta?.label.toLowerCase() ?? 'elementos'}, los resultados aparecen aquí con su estado, la verificación que gobierna y la memoria.`}
+        title={emptyTitle ?? 'Aún no hay diseños'}
+        description={
+          emptyDescription ??
+          `Cuando diseñe ${meta?.label.toLowerCase() ?? 'elementos'}, los resultados aparecen aquí con su estado, la verificación que gobierna y la memoria.`
+        }
       />
     )
 
@@ -284,6 +296,7 @@ export function DesignDetail({
   onChanged?: () => void
   onDelete?: () => void
 }) {
+  const { toast } = useToast()
   const [d, setD] = useState<ElementDesignPublic | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState('checks')
@@ -322,6 +335,23 @@ export function DesignDetail({
       .filter(([k]) => k.startsWith('input.'))
       .map(([k, v]) => [k.slice('input.'.length), v]),
   )
+  const isCheck = d.mode === 'check'
+  const canDownload = isCheck && (d.status === 'ok' || d.status === 'warn' || d.status === 'fail')
+
+  async function downloadDocx() {
+    if (!d) return
+    try {
+      const fname = `revision_${d.element_type}_${(d.label || d.id.slice(0, 8)).replace(/[^a-z0-9_-]/gi, '_')}.docx`
+      await designsApi.downloadRevisionReport(d.id, fname)
+      toast({ title: 'Memoria descargada', variant: 'success' })
+    } catch (e) {
+      toast({
+        title: 'No se pudo descargar la memoria',
+        description: apiErrorMessage(e),
+        variant: 'danger',
+      })
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -334,6 +364,21 @@ export function DesignDetail({
         <Alert variant="danger" title="El motor no pudo completar el diseño">
           <pre className="whitespace-pre-wrap font-mono text-xs">{d.error}</pre>
         </Alert>
+      )}
+
+      {canDownload && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cc-cyan-500/30 bg-cc-cyan-500/5 px-4 py-2.5">
+          <div>
+            <p className="font-medium text-fg text-sm">Memoria de revisión lista</p>
+            <p className="text-fg-muted text-xs">
+              Documento .docx con portada, trazabilidad, refuerzo capturado, chequeos y
+              advertencias.
+            </p>
+          </div>
+          <Button size="sm" onClick={() => void downloadDocx()}>
+            Descargar .docx
+          </Button>
+        </div>
       )}
 
       {res?.governing && (

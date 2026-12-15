@@ -78,5 +78,12 @@ class ElementDesign(Base):
     module_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
+    # Tags de REVISIÓN (mode="check"): confiabilidad del refuerzo capturado y origen.
+    # Null en el flujo de diseño. "confianza" replica el score ARCO (plugin JSON v1.0).
+    # "fuente": manual (formulario) | import (plantilla) | plano (extracción futura).
+    confianza: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    fuente: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    plano_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

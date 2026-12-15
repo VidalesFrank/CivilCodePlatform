@@ -2,6 +2,7 @@
 
 import { DesignHub } from '@/components/design/DesignHub'
 import { DesignSettingsForm } from '@/components/design/DesignSettingsForm'
+import { RevisionHub } from '@/components/design/RevisionHub'
 import { BuildingsPanel } from '@/components/project/BuildingsPanel'
 import { ProjectAnalysisTab } from '@/components/project/ProjectAnalysisTab'
 import { Breadcrumb } from '@/components/shell/Breadcrumb'
@@ -21,7 +22,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { use, useEffect, useState } from 'react'
 
-type Tab = 'overview' | 'base' | 'model' | 'analysis' | 'design' | 'documents'
+type Tab = 'overview' | 'base' | 'model' | 'analysis' | 'design' | 'revision' | 'documents'
 
 interface TabDef {
   id: Tab
@@ -35,6 +36,7 @@ const TABS: TabDef[] = [
   { id: 'model', label: 'Modelo 3D', count: (s) => s?.n_buildings },
   { id: 'analysis', label: 'Análisis', count: (s) => s?.n_analyses_completed },
   { id: 'design', label: 'Diseño', count: (s) => s?.n_designs_completed },
+  { id: 'revision', label: 'Revisión' },
   { id: 'documents', label: 'Documentos' },
 ]
 
@@ -45,6 +47,7 @@ function isTab(v: string | null): v is Tab {
     v === 'model' ||
     v === 'analysis' ||
     v === 'design' ||
+    v === 'revision' ||
     v === 'documents'
   )
 }
@@ -171,6 +174,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           </div>
         )}
         {tab === 'design' && <DesignHub projectId={project.id} onGoTo={(t) => setTab(t)} />}
+        {tab === 'revision' && <RevisionHub projectId={project.id} onGoTo={(t) => setTab(t)} />}
         {tab === 'documents' && (
           <PlaceholderTab
             title="Documentos"
