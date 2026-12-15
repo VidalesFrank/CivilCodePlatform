@@ -45,9 +45,16 @@ class SismoInput(_Strict):
     microzonificacion: str | None = Field(default=None, max_length=255, description="Estudio de microzonificación usado (si Fa/Fv vienen de él)")
     grupo_uso: GrupoUso | None = Field(default=None, description="Grupo de uso de la edificación (A.2.5.1)")
     I: float | None = Field(default=None, ge=1.0, le=1.5, description="Coeficiente de importancia (Tabla A.2.5-1)")  # noqa: E741
-    sistema_estructural: str | None = Field(default=None, max_length=255, description="Sistema estructural y material (Tablas A.3-1 a A.3-4)")
-    R0: float | None = Field(default=None, gt=0, le=8, description="Coeficiente de disipación de energía básico R0 (Tablas A.3-1 a A.3-4)")
-    disipacion: Dissipation | None = Field(default=None, description="Capacidad de disipación de energía (A.3.1.3): DES, DMO o DMI")
+    sistema_estructural: str | None = Field(default=None, max_length=255, description="Descripción libre (legado); prefiere `sistema_id`")
+    sistema_id: str | None = Field(
+        default=None, max_length=64,
+        description="ID del sistema estructural del catálogo (GET /reference/structural-systems)",
+    )
+    R0: float | None = Field(default=None, gt=0, le=8, description="Coeficiente de disipación de energía básico R0 (Tablas A.3-1 a A.3-4). Autocompleta del `sistema_id` si está vacío.")
+    phi_a: float | None = Field(default=None, ge=0.5, le=1.0, description="Factor por irregularidad en altura (A.3.3.1); 1.00, 0.90 ó 0.80")
+    phi_p: float | None = Field(default=None, ge=0.5, le=1.0, description="Factor por irregularidad en planta (A.3.3.2); 1.00, 0.90 ó 0.80")
+    phi_r: float | None = Field(default=None, ge=0.5, le=1.0, description="Factor de redundancia (A.3.3.3); 1.00, 0.875 ó 0.75")
+    disipacion: Dissipation | None = Field(default=None, description="Capacidad de disipación de energía (A.3.1.3): DES, DMO o DMI; autocompleta del sistema si está vacío")
 
 
 class PorFamilia(_Strict):

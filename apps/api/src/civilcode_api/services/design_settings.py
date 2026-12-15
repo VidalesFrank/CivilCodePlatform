@@ -26,6 +26,7 @@ from ..reference.nsr10_a2 import (
     fv,
     zona_amenaza,
 )
+from ..reference.nsr10_a3 import calcular_R, get_system, validar_sistema_zona
 from ..schemas.design_settings import FAMILIAS, DesignSettingsInput
 
 _ORDEN_DISIPACION = {"DMI": 0, "DMO": 1, "DES": 2}
@@ -132,14 +133,70 @@ def resolve(inp: DesignSettingsInput | dict[str, Any] | None) -> dict[str, Any]:
     else:
         sismo["I"] = _v(None, "sin definir")
     sismo["sistema_estructural"] = _user_or(s.sistema_estructural)
-    sismo["R0"] = _user_or(s.R0)
-
     zona = zona_calc or sismo["zona"]["valor"]  # la que corresponde a Aa/Av manda para el mínimo
+
+    # ── Sistema estructural del catálogo (NSR-10 Título A, Tablas A.3-1 a A.3-4)
+    sistema_catalogo = None
+    if s.sistema_id is not None:
+        try:
+            sistema_catalogo = get_system(s.sistema_id)
+        except ValueError as exc:
+            warns.append(str(exc))
+    if sistema_catalogo is not None:
+        sismo["sistema_id"] = _v(sistema_catalogo.id, "usuario",
+                                 f"{sistema_catalogo.descripcion} ({sistema_catalogo.tabla})")
+        if zona:
+            warn_zona = validar_sistema_zona(sistema_catalogo.id, zona)
+            if warn_zona:
+                warns.append(warn_zona)
+    else:
+        sismo["sistema_id"] = _v(None, "sin definir")
+
+    # R0 — usuario gana; si no, del sistema del catálogo; si no, sin definir.
+    if s.R0 is not None:
+        sismo["R0"] = _v(s.R0, "usuario")
+        if sistema_catalogo and abs(sistema_catalogo.R0 - s.R0) > 1e-6:
+            warns.append(
+                f"R0 = {s.R0} difiere del valor tabulado para {sistema_catalogo.id} "
+                f"({sistema_catalogo.R0}, {sistema_catalogo.tabla})"
+            )
+    elif sistema_catalogo is not None:
+        sismo["R0"] = _v(sistema_catalogo.R0, "tabla", f"{sistema_catalogo.tabla}")
+    else:
+        sismo["R0"] = _v(None, "sin definir")
+
+    # Factores de irregularidad y redundancia (A.3.3)
+    sismo["phi_a"] = _user_or(s.phi_a, _v(1.0, "por defecto", "sin irregularidad en altura (A.3.3.1)"))
+    sismo["phi_p"] = _user_or(s.phi_p, _v(1.0, "por defecto", "sin irregularidad en planta (A.3.3.2)"))
+    sismo["phi_r"] = _user_or(s.phi_r, _v(1.0, "por defecto", "3 o más líneas de resistencia (A.3.3.3)"))
+
+    # R = R0 · φa · φp · φr
+    R0_val = sismo["R0"]["valor"]
+    phi_a_val = sismo["phi_a"]["valor"]
+    phi_p_val = sismo["phi_p"]["valor"]
+    phi_r_val = sismo["phi_r"]["valor"]
+    if R0_val is not None and phi_a_val is not None and phi_p_val is not None and phi_r_val is not None:
+        try:
+            R_val = calcular_R(R0_val, phi_a_val, phi_p_val, phi_r_val)
+            sismo["R"] = _v(R_val, "tabla",
+                            f"R = R0·φa·φp·φr = {R0_val:.2f}·{phi_a_val:.2f}·{phi_p_val:.2f}·{phi_r_val:.2f}"
+                            f" (A.3.3)")
+        except ValueError as exc:
+            sismo["R"] = _v(None, "sin definir", str(exc))
+            warns.append(str(exc))
+    else:
+        sismo["R"] = _v(None, "sin definir",
+                        "Requiere sistema_id (o R0) y los tres factores φa, φp, φr")
+
+    # Disipación: usuario gana; si no, la del sistema; si no, la mínima usual por zona.
     if s.disipacion is not None:
         sismo["disipacion"] = _v(s.disipacion, "usuario")
         if zona and _ORDEN_DISIPACION[s.disipacion] < _ORDEN_DISIPACION[DISIPACION_MINIMA[zona]]:
             warns.append(f"Disipación {s.disipacion} menor que la mínima usual en zona {zona} para concreto "
                          f"reforzado ({DISIPACION_MINIMA[zona]}; A.3.1.3, Tablas A.3-1 a A.3-4)")
+    elif sistema_catalogo is not None:
+        sismo["disipacion"] = _v(sistema_catalogo.disipacion, "tabla",
+                                 f"heredada del sistema {sistema_catalogo.id} ({sistema_catalogo.tabla})")
     elif zona:
         sismo["disipacion"] = _v(DISIPACION_MINIMA[zona], "por defecto",
                                  f"mínima usual en zona {zona} para concreto reforzado (A.3.1.3); "
