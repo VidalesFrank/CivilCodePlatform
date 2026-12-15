@@ -1208,6 +1208,35 @@ export const elementDesigns = {
       opts.filename ?? `revisiones_${projectId.slice(0, 8)}.docx`,
     )
   },
+  /** Descarga la ficha DXF del diseño/revisión. */
+  async downloadDxf(id: string, filename?: string): Promise<void> {
+    await downloadBlob(
+      `${API_BASE}/api/v1/element-designs/${id}/export.dxf`,
+      filename ?? `diseno_${id.slice(0, 8)}.dxf`,
+    )
+  },
+  /** Descarga ZIP con todos los DXFs de una revisión del proyecto. */
+  async downloadProjectDxfPackage(
+    projectId: string,
+    opts: {
+      buildingRevisionId?: string
+      mode?: 'design' | 'check'
+      elementType?: string
+      onlyFailing?: boolean
+      filename?: string
+    } = {},
+  ): Promise<void> {
+    const p = new URLSearchParams()
+    if (opts.buildingRevisionId) p.set('building_revision_id', opts.buildingRevisionId)
+    if (opts.mode) p.set('mode', opts.mode)
+    if (opts.elementType) p.set('element_type', opts.elementType)
+    if (opts.onlyFailing) p.set('only_failing', 'true')
+    const qs = p.toString()
+    await downloadBlob(
+      `${API_BASE}/api/v1/projects/${projectId}/element-designs/export.zip${qs ? `?${qs}` : ''}`,
+      opts.filename ?? `paquete_dxf_${projectId.slice(0, 8)}.zip`,
+    )
+  },
 }
 
 async function downloadBlob(url: string, fallbackName: string): Promise<void> {

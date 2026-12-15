@@ -381,6 +381,37 @@ export function DesignDetail({
         </div>
       )}
 
+      {isFinal(d.status) && d.status !== 'error' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-4 py-2.5">
+          <div>
+            <p className="font-medium text-fg text-sm">Ficha DXF</p>
+            <p className="text-fg-muted text-xs">
+              Ficha baseline del diseño/revisión en AutoCAD con metadatos, gobernante, refuerzo
+              y tabla de chequeos. Plano profesional con secciones llega en el siguiente hito.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const fname = `${d.mode === 'check' ? 'revision' : 'diseno'}_${d.element_type}_${(d.label || d.id.slice(0, 8)).replace(/[^a-z0-9_-]/gi, '_')}.dxf`
+              void designsApi
+                .downloadDxf(d.id, fname)
+                .then(() => toast({ title: 'DXF descargado', variant: 'success' }))
+                .catch((e) =>
+                  toast({
+                    title: 'No se pudo descargar el DXF',
+                    description: apiErrorMessage(e),
+                    variant: 'danger',
+                  }),
+                )
+            }}
+          >
+            Descargar .dxf
+          </Button>
+        </div>
+      )}
+
       {res?.governing && (
         <div className="rounded-lg border border-line bg-surface px-4 py-3">
           <p className="cc-label-mono text-[10px]">Verificación que gobierna</p>

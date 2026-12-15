@@ -18,6 +18,7 @@ fila guarda lo resuelto + `settings_snapshot` (copia de los datos base usados y 
 
 from __future__ import annotations
 
+from io import BytesIO
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -45,6 +46,7 @@ from ..models.project import Project
 from ..models.structure import Level
 from ..models.user import User
 from ..services.design_settings import inherit, no_inheritance
+from ..services.dxf_export import generate_element_design_dxf
 from ..services.revision_report import build_project_revision_docx, build_revision_docx
 from ..schemas.element_design import (
     CreateElementDesignRequest,
@@ -579,6 +581,153 @@ async def download_project_revisions_report(
     return StreamingResponse(
         iter([content]),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/element-designs/{design_id}/export.dxf")
+async def download_element_design_dxf(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> StreamingResponse:
+    """Descarga una ficha DXF del diseño (o revisión) con los datos clave.
+
+    Baseline uniforme para TODOS los tipos — F8b especializa beam/column con
+    sección, barras, estribos y despiece profesional.
+    """
+    row = await _load_design(db, user, design_id)
+    if row.status not in ("ok", "warn", "fail"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"El diseño está en estado '{row.status}'; espera a que termine antes de exportar.",
+        )
+
+    project = await db.get(Project, row.project_id)
+    try:
+        spec = get_spec(row.element_type)
+        type_label = (spec.code or row.element_type).capitalize()
+    except Exception:  # noqa: BLE001
+        type_label = row.element_type
+
+    content = generate_element_design_dxf(
+        element_type=row.element_type,
+        element_type_label=type_label,
+        design_label=row.label or "",
+        design_id=str(row.id),
+        mode=row.mode,
+        dissipation=row.dissipation,
+        status=row.status,
+        governing=(row.result or {}).get("governing") if row.result else None,
+        result=row.result,
+        provided_reinforcement=row.provided_reinforcement,
+        project_code=project.code if project else "",
+        project_name=project.name if project else "",
+        confianza=row.confianza,
+        fuente=row.fuente,
+        plano_ref=row.plano_ref,
+    )
+    filename = (
+        f"{'revision' if row.mode == 'check' else 'diseno'}_{row.element_type}_"
+        f"{(row.label or str(row.id)[:8]).replace(' ', '_').replace('/', '-')}.dxf"
+    )
+    return StreamingResponse(
+        iter([content]),
+        media_type="application/dxf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/projects/{project_id}/element-designs/export.zip")
+async def download_project_element_designs_zip(
+    project: Annotated[Project, Depends(require_project_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    building_revision_id: UUID | None = Query(default=None),
+    mode: str | None = Query(default=None, description="'design' | 'check' para filtrar"),
+    element_type: str | None = Query(default=None),
+    only_failing: bool = Query(default=False, description="Solo lo que no cumple"),
+) -> StreamingResponse:
+    """Zip con un DXF por diseño/revisión completo de la revisión indicada.
+
+    Pensado para ser descargable como paquete entregable: un archivo por elemento.
+    Nombres `{tipo}/{label}.dxf` dentro del zip.
+    """
+    import zipfile
+
+    q = select(ElementDesign).where(
+        ElementDesign.project_id == project.id,
+        ElementDesign.status.in_(("ok", "warn", "fail")),
+    )
+    if building_revision_id:
+        q = q.where(ElementDesign.building_revision_id == building_revision_id)
+    if mode in ("design", "check"):
+        q = q.where(ElementDesign.mode == mode)
+    if element_type:
+        q = q.where(ElementDesign.element_type == element_type)
+    if only_failing:
+        q = q.where(ElementDesign.status.in_(("warn", "fail")))
+    q = q.order_by(ElementDesign.element_type, ElementDesign.created_at)
+    rows = (await db.execute(q)).scalars().all()
+    if not rows:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "No hay diseños terminados que coincidan con los filtros.",
+        )
+
+    type_labels: dict[str, str] = {}
+    for et in {r.element_type for r in rows}:
+        try:
+            type_labels[et] = (get_spec(et).code or et).capitalize()
+        except Exception:  # noqa: BLE001
+            type_labels[et] = et
+
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for r in rows:
+            try:
+                content = generate_element_design_dxf(
+                    element_type=r.element_type,
+                    element_type_label=type_labels.get(r.element_type, r.element_type),
+                    design_label=r.label or "",
+                    design_id=str(r.id),
+                    mode=r.mode,
+                    dissipation=r.dissipation,
+                    status=r.status,
+                    governing=(r.result or {}).get("governing") if r.result else None,
+                    result=r.result,
+                    provided_reinforcement=r.provided_reinforcement,
+                    project_code=project.code,
+                    project_name=project.name,
+                    confianza=r.confianza,
+                    fuente=r.fuente,
+                    plano_ref=r.plano_ref,
+                )
+            except Exception as exc:  # noqa: BLE001
+                # Si un tipo falla, seguimos con el resto y agregamos un README.txt.
+                err = zf.writestr(
+                    f"_errores/{r.element_type}_{str(r.id)[:8]}.txt",
+                    f"No se pudo generar DXF: {exc}",
+                )
+                continue
+            label = (r.label or str(r.id)[:8]).replace("/", "-").replace(" ", "_")
+            prefix = "revisiones" if r.mode == "check" else "disenos"
+            zf.writestr(f"{prefix}/{r.element_type}/{label}.dxf", content)
+        # README con metadatos del paquete
+        zf.writestr(
+            "README.txt",
+            (
+                f"Proyecto: {project.code} — {project.name}\n"
+                f"Total de elementos: {len(rows)}\n"
+                f"Filtros: mode={mode or 'todos'} · element_type={element_type or 'todos'}"
+                f" · only_failing={only_failing}\n"
+                f"Generado por CivilCode Studio.\n"
+            ),
+        )
+    buf.seek(0)
+    filename = f"paquete_dxf_{project.code or project.id}.zip"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 

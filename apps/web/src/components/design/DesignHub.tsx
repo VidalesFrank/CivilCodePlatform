@@ -73,6 +73,7 @@ export function DesignHub({
   /** Cambia de pestaña en la página del proyecto ('model' | 'base'). */
   onGoTo?: (tab: 'model' | 'base') => void
 }) {
+  const { toast } = useToast()
   const { options, defaultRevisionId, loading: revLoading } = useProjectRevisions(projectId)
   const [revId, setRevId] = useState<string | null>(null)
   const effectiveRev = revId ?? defaultRevisionId
@@ -177,6 +178,27 @@ export function DesignHub({
               </Select>
             </FormField>
           )}
+          <Button
+            variant="outline"
+            disabled={loading}
+            onClick={() => {
+              void designsApi
+                .downloadProjectDxfPackage(projectId, {
+                  buildingRevisionId: effectiveRev ?? undefined,
+                  mode: 'design',
+                })
+                .then(() => toast({ title: 'Paquete DXF descargado', variant: 'success' }))
+                .catch((e) =>
+                  toast({
+                    title: 'No se pudo descargar el paquete',
+                    description: apiErrorMessage(e),
+                    variant: 'danger',
+                  }),
+                )
+            }}
+          >
+            Paquete DXF
+          </Button>
           <Button onClick={() => setBatchOpen(true)} disabled={loading}>
             Diseñar proyecto
           </Button>
