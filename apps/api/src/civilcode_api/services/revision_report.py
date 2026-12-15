@@ -487,3 +487,331 @@ def build_revision_docx(
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Reporte consolidado por PROYECTO
+# ─────────────────────────────────────────────────────────────────────────────
+
+def build_project_revision_docx(
+    *,
+    project_name: str,
+    project_code: str,
+    project_client: str | None,
+    project_location: str | None,
+    revisions: list[dict[str, Any]],
+    only_failing: bool = False,
+    type_labels: dict[str, str] | None = None,
+) -> bytes:
+    """Consolidado de TODAS las revisiones de un proyecto en un solo .docx.
+
+    `revisions` es una lista de dicts con las mismas keys que `build_revision_docx`
+    (ver el único reporte). `type_labels` es un mapa element_type → nombre bonito
+    (p.ej. {"column": "Columna"}); si falta, se usa el element_type crudo.
+
+    Estructura del documento:
+      1. Portada de proyecto + resumen de conteos.
+      2. Tabla global: una fila por revisión (tipo, label, confianza, status, C/D).
+      3. Capítulos por tipo, cada uno con una ficha compacta por revisión y su
+         tabla de chequeos. Si `only_failing=True`, sólo entran fail/warn/error.
+    """
+    if only_failing:
+        filtered = [r for r in revisions if r.get("status") in ("fail", "warn", "error")]
+    else:
+        filtered = revisions
+
+    labels = type_labels or {}
+    doc = Document()
+    section = doc.sections[0]
+    section.left_margin = Cm(2.2)
+    section.right_margin = Cm(2.2)
+    section.top_margin = Cm(2.0)
+    section.bottom_margin = Cm(2.0)
+
+    # ── Portada
+    _title(doc, "Memoria consolidada de revisión estructural")
+    sub = f"{project_code} — {project_name}"
+    _p(doc, sub, bold=True, size=13, color=CC_NAVY, space_after=2)
+    meta_bits: list[str] = []
+    if project_client:
+        meta_bits.append(f"Cliente: {project_client}")
+    if project_location:
+        meta_bits.append(project_location)
+    meta_bits.append(datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"))
+    _p(doc, "  ·  ".join(meta_bits), size=10, color=CC_MUTED, space_after=10)
+
+    # ── Resumen
+    total = len(filtered)
+    by_status = {"ok": 0, "warn": 0, "fail": 0, "error": 0, "other": 0}
+    for r in filtered:
+        s = r.get("status") or "other"
+        if s in by_status:
+            by_status[s] += 1
+        else:
+            by_status["other"] += 1
+
+    by_type: dict[str, int] = {}
+    for r in filtered:
+        et = r.get("element_type") or "—"
+        by_type[et] = by_type.get(et, 0) + 1
+
+    _h2(doc, "Resumen")
+    scope_label = (
+        "Todas las revisiones del proyecto"
+        if not only_failing
+        else "Revisiones que NO cumplen (fail / warn / error)"
+    )
+    _p(doc, scope_label, bold=True, size=10, color=CC_FG, space_after=4)
+    _kv_table(
+        doc,
+        [
+            ("Total de revisiones", str(total)),
+            ("Cumplen", str(by_status["ok"])),
+            ("Observaciones", str(by_status["warn"])),
+            ("No cumplen", str(by_status["fail"] + by_status["error"])),
+        ],
+    )
+    if by_type:
+        tipos_txt = ", ".join(
+            f"{labels.get(t, t)} ({n})" for t, n in sorted(by_type.items(), key=lambda kv: -kv[1])
+        )
+        _p(doc, f"Distribución por tipo: {tipos_txt}", size=10, color=CC_MUTED, space_after=8)
+
+    if not filtered:
+        _p(
+            doc,
+            "No hay revisiones para el filtro seleccionado.",
+            italic_hint=False,
+            size=11,
+            color=CC_MUTED,
+            align=WD_ALIGN_PARAGRAPH.CENTER,
+        ) if False else _p(doc, "No hay revisiones para el filtro seleccionado.",
+                           size=11, color=CC_MUTED, align=WD_ALIGN_PARAGRAPH.CENTER)
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()
+
+    # ── Tabla global
+    _h2(doc, "Índice de revisiones")
+    _project_overview_table(doc, filtered, labels)
+
+    # ── Capítulos por tipo
+    revisions_by_type: dict[str, list[dict[str, Any]]] = {}
+    for r in filtered:
+        et = r.get("element_type") or "—"
+        revisions_by_type.setdefault(et, []).append(r)
+
+    for et, items in sorted(revisions_by_type.items()):
+        doc.add_page_break()
+        _h2(doc, f"{labels.get(et, et)}  ({len(items)})")
+        for i, r in enumerate(items):
+            if i > 0:
+                _p(doc, "", size=4, space_after=4)
+            _render_revision_summary_block(doc, r)
+
+    # Pie
+    _p(
+        doc,
+        f"Generado por CivilCode Studio — {datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}",
+        size=8.5,
+        color=CC_MUTED,
+        align=WD_ALIGN_PARAGRAPH.CENTER,
+    )
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def _project_overview_table(doc: Any, revisions: list[dict[str, Any]],
+                            type_labels: dict[str, str]) -> None:
+    headers = ["Tipo", "Etiqueta", "Confianza", "Plano", "Estado", "C/D gob."]
+    widths = (2.4, 4.6, 2.2, 3.0, 2.5, 1.6)
+    table = doc.add_table(rows=1 + len(revisions), cols=len(headers))
+    table.autofit = False
+    for i, h in enumerate(headers):
+        c = table.rows[0].cells[i]
+        c.width = Cm(widths[i])
+        _set_cell_shading(c, "0B1E3F")
+        p = c.paragraphs[0]
+        run = p.add_run(h)
+        run.bold = True
+        run.font.size = Pt(9)
+        run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+    for idx, r in enumerate(revisions, start=1):
+        row = table.rows[idx].cells
+        et = r.get("element_type") or "—"
+        _write_cell(row[0], type_labels.get(et, et), size=9.5, bold=True)
+        _write_cell(row[1], str(r.get("design_label") or r.get("id", ""))[:48], size=9.5)
+        conf = r.get("confianza") or "—"
+        conf_label = CONFIANZA_META.get(conf, (conf, CC_MUTED))[0] if conf != "—" else "—"
+        _write_cell(row[2], conf_label, size=9)
+        _write_cell(row[3], str(r.get("plano_ref") or "—")[:36], size=9, color=CC_MUTED, mono=True)
+        status = r.get("status") or "—"
+        status_label, status_col = STATUS_META.get(status, (status, CC_MUTED))
+        _write_cell(row[4], status_label, size=9.5, color=status_col, bold=True)
+        if status in ("fail", "error"):
+            _set_cell_shading(row[4], "FBEAEA")
+        governing = r.get("governing") or {}
+        cd = governing.get("value")
+        _write_cell(
+            row[5], _fmt_ratio(cd), size=9.5, align=WD_ALIGN_PARAGRAPH.CENTER, bold=True,
+        )
+        for c in row:
+            _set_cell_shading_light(c, idx)
+
+
+def _render_revision_summary_block(doc: Any, r: dict[str, Any]) -> None:
+    """Ficha compacta de UNA revisión dentro del consolidado del proyecto.
+
+    No repite portada ni trazabilidad extensa — sólo lo esencial para el revisor
+    que lee el documento completo.
+    """
+    header = r.get("design_label") or r.get("id", "")[:8]
+    para = doc.add_paragraph()
+    para.paragraph_format.space_before = Pt(6)
+    para.paragraph_format.space_after = Pt(2)
+    run = para.add_run(header)
+    run.bold = True
+    run.font.size = Pt(11.5)
+    run.font.color.rgb = CC_NAVY
+
+    status = r.get("status") or "—"
+    status_label, status_col = STATUS_META.get(status, (status, CC_MUTED))
+    status_run = para.add_run(f"   ·   {status_label}")
+    status_run.bold = True
+    status_run.font.size = Pt(10)
+    status_run.font.color.rgb = status_col
+
+    # Línea compacta: confianza / fuente / plano / disipación
+    meta_bits = []
+    conf = r.get("confianza")
+    if conf:
+        meta_bits.append(f"Confianza: {CONFIANZA_META.get(conf, (conf,))[0]}")
+    fuente = r.get("fuente")
+    if fuente:
+        meta_bits.append(FUENTE_LABEL.get(fuente, fuente))
+    plano = r.get("plano_ref")
+    if plano:
+        meta_bits.append(f"Plano: {plano}")
+    diss = r.get("dissipation")
+    if diss:
+        meta_bits.append(f"NSR-10 {diss}")
+    if meta_bits:
+        _p(doc, "  ·  ".join(meta_bits), size=9.5, color=CC_MUTED, space_after=4)
+
+    # Gobernante en una línea
+    governing = r.get("governing")
+    if governing:
+        clause = governing.get("clause") or ""
+        desc = governing.get("description") or ""
+        combo = governing.get("governing_combo") or ""
+        cd = governing.get("value")
+        unit = governing.get("unit") or ""
+        para = doc.add_paragraph()
+        para.paragraph_format.space_after = Pt(4)
+        tag = para.add_run("Gobierna: ")
+        tag.bold = True
+        tag.font.size = Pt(9.5)
+        body = para.add_run(
+            f"{clause}  {desc}  · combo {combo or '—'}  · C/D = {_fmt_ratio(cd)}  · "
+            f"demanda {_fmt_num(governing.get('demand'))} {unit}  / capacidad "
+            f"{_fmt_num(governing.get('capacity'))} {unit}"
+        )
+        body.font.size = Pt(9.5)
+
+    # Refuerzo (una línea resumen cuando es columna/viga; renderizado completo para otros)
+    reinforcement = r.get("provided_reinforcement")
+    if reinforcement:
+        summary = _one_line_reinforcement(reinforcement)
+        if summary:
+            para = doc.add_paragraph()
+            para.paragraph_format.space_after = Pt(4)
+            tag = para.add_run("Refuerzo: ")
+            tag.bold = True
+            tag.font.size = Pt(9.5)
+            val = para.add_run(summary)
+            val.font.size = Pt(9.5)
+        else:
+            # Fallback: render jerárquico compacto
+            _render_dict(doc, reinforcement, level=0)
+
+    # Tabla de chequeos (sin ecuación para mantenerlo compacto)
+    checks = (r.get("result") or {}).get("checks") or []
+    if checks:
+        _compact_checks_table(doc, checks)
+
+    warnings = (r.get("result") or {}).get("warnings") or []
+    if warnings:
+        _p(doc, "Avisos:", bold=True, size=9.5, color=CC_WARN, space_after=1)
+        for w in warnings:
+            _p(doc, f"• {w}", size=9, color=CC_WARN, space_after=0)
+
+
+def _one_line_reinforcement(reinforcement: dict[str, Any]) -> str | None:
+    """Resumen de una línea para refuerzos conocidos. Devuelve None si no aplica."""
+    long_ = reinforcement.get("longitudinal") or {}
+    trans = reinforcement.get("transverse") or {}
+    if not isinstance(long_, dict) or not isinstance(trans, dict):
+        return None
+    bits: list[str] = []
+    bar = long_.get("bar")
+    corner = long_.get("corner_bar")
+    n_x = long_.get("n_x")
+    n_y = long_.get("n_y")
+    n_circ = long_.get("n_circ")
+    if n_circ:
+        bits.append(f"{n_circ}{bar}")
+    elif n_x and n_y:
+        total = 2 * int(n_x) + 2 * int(n_y) - 4
+        if corner and corner != bar:
+            bits.append(f"4{corner}+{total - 4}{bar} ({n_x}×{n_y})")
+        else:
+            bits.append(f"{total}{bar} ({n_x}×{n_y})")
+    elif bar:
+        bits.append(str(bar))
+    tie = trans.get("bar")
+    s_lo = trans.get("s_lo_mm")
+    s_mid = trans.get("s_mid_mm")
+    legs_x = trans.get("legs_x")
+    legs_y = trans.get("legs_y")
+    if tie and (s_lo or s_mid):
+        legs = f"{legs_y}×{legs_x}" if legs_x and legs_y else ""
+        spacing = f"{s_lo or '—'}/{s_mid or '—'} mm"
+        bits.append(f"E {tie} {legs} @ {spacing}")
+    return " · ".join(bits) if bits else None
+
+
+def _compact_checks_table(doc: Any, checks: list[dict[str, Any]]) -> None:
+    table = doc.add_table(rows=1 + len(checks), cols=5)
+    table.autofit = False
+    headers = ["Verificación", "Cláusula", "C/D", "Estado", "Observación"]
+    widths = (5.4, 2.0, 1.3, 2.0, 5.1)
+    for i, h in enumerate(headers):
+        c = table.rows[0].cells[i]
+        c.width = Cm(widths[i])
+        _set_cell_shading(c, "F3F6FB")
+        p = c.paragraphs[0]
+        run = p.add_run(h)
+        run.bold = True
+        run.font.size = Pt(9)
+        run.font.color.rgb = CC_NAVY
+    for idx, chk in enumerate(checks, start=1):
+        row = table.rows[idx].cells
+        passes = bool(chk.get("passes", True))
+        _write_cell(row[0], chk.get("description") or chk.get("id", ""), size=9)
+        _write_cell(row[1], chk.get("clause", ""), size=8.5, mono=True, color=CC_MUTED)
+        _write_cell(
+            row[2],
+            _fmt_ratio(chk.get("value")),
+            size=9,
+            align=WD_ALIGN_PARAGRAPH.CENTER,
+            bold=True,
+        )
+        status_txt = "Cumple" if passes else "No cumple"
+        status_col = CC_SUCCESS if passes else CC_DANGER
+        _write_cell(row[3], status_txt, size=9, color=status_col, bold=True)
+        note = chk.get("note") or chk.get("governing_combo") or ""
+        _write_cell(row[4], str(note)[:60], size=8.5, color=CC_MUTED)
+        if not passes:
+            _set_cell_shading(row[3], "FBEAEA")

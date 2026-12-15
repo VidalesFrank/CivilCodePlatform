@@ -1190,29 +1190,47 @@ export const elementDesigns = {
     api<void>(`/api/v1/element-designs/${id}${batch ? '?batch=true' : ''}`, { method: 'DELETE' }),
   /** Descarga la memoria .docx de una revisión. Sólo válido si mode === 'check' y status final. */
   async downloadRevisionReport(id: string, filename?: string): Promise<void> {
-    const res = await fetch(`${API_BASE}/api/v1/element-designs/${id}/report?format=docx`, {
-      credentials: 'include',
-    })
-    if (!res.ok) {
-      const text = await res.text()
-      const body = text ? safeJson(text) : null
-      const message =
-        body && typeof body === 'object' && 'detail' in body
-          ? String((body as { detail: unknown }).detail)
-          : `HTTP ${res.status}`
-      throw new ApiError(res.status, message, body)
-    }
-    const blob = await res.blob()
-    const disposition = res.headers.get('content-disposition') || ''
-    const match = disposition.match(/filename="?([^";]+)"?/i)
-    const name = filename ?? match?.[1] ?? `revision-${id.slice(0, 8)}.docx`
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    await downloadBlob(
+      `${API_BASE}/api/v1/element-designs/${id}/report?format=docx`,
+      filename ?? `revision-${id.slice(0, 8)}.docx`,
+    )
   },
+  /** Descarga la memoria consolidada del proyecto con TODAS las revisiones. */
+  async downloadProjectRevisionsReport(
+    projectId: string,
+    opts: { onlyFailing?: boolean; buildingRevisionId?: string; filename?: string } = {},
+  ): Promise<void> {
+    const p = new URLSearchParams({ format: 'docx' })
+    if (opts.onlyFailing) p.set('only_failing', 'true')
+    if (opts.buildingRevisionId) p.set('building_revision_id', opts.buildingRevisionId)
+    await downloadBlob(
+      `${API_BASE}/api/v1/projects/${projectId}/revisions/report?${p.toString()}`,
+      opts.filename ?? `revisiones_${projectId.slice(0, 8)}.docx`,
+    )
+  },
+}
+
+async function downloadBlob(url: string, fallbackName: string): Promise<void> {
+  const res = await fetch(url, { credentials: 'include' })
+  if (!res.ok) {
+    const text = await res.text()
+    const body = text ? safeJson(text) : null
+    const message =
+      body && typeof body === 'object' && 'detail' in body
+        ? String((body as { detail: unknown }).detail)
+        : `HTTP ${res.status}`
+    throw new ApiError(res.status, message, body)
+  }
+  const blob = await res.blob()
+  const disposition = res.headers.get('content-disposition') || ''
+  const match = disposition.match(/filename="?([^";]+)"?/i)
+  const name = match?.[1] ?? fallbackName
+  const objectUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objectUrl
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
 }

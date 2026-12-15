@@ -45,7 +45,7 @@ from ..models.project import Project
 from ..models.structure import Level
 from ..models.user import User
 from ..services.design_settings import inherit, no_inheritance
-from ..services.revision_report import build_revision_docx
+from ..services.revision_report import build_project_revision_docx, build_revision_docx
 from ..schemas.element_design import (
     CreateElementDesignRequest,
     CreateElementDesignResponse,
@@ -499,6 +499,83 @@ async def download_revision_report(
         (row.label or str(row.id)[:8]).replace(" ", "_").replace("/", "-"),
     ]
     filename = "_".join(filename_bits) + ".docx"
+    return StreamingResponse(
+        iter([content]),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/projects/{project_id}/revisions/report")
+async def download_project_revisions_report(
+    project: Annotated[Project, Depends(require_project_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    format: str = Query(default="docx"),
+    only_failing: bool = Query(
+        default=False,
+        description="Si true, sólo incluye revisiones con status fail/warn/error.",
+    ),
+    building_revision_id: UUID | None = Query(
+        default=None,
+        description="Filtrar por una revisión específica del modelo (opcional).",
+    ),
+) -> StreamingResponse:
+    """Memoria consolidada en .docx de TODAS las revisiones del proyecto.
+
+    Agrupa por tipo, muestra portada + resumen + tabla índice + capítulos por tipo.
+    `only_failing=true` deja fuera lo que cumple (útil para entregar al revisor).
+    """
+    if format != "docx":
+        raise HTTPException(HTTP_422, f"Formato no soportado: {format!r}. Use 'docx'.")
+
+    q = select(ElementDesign).where(
+        ElementDesign.project_id == project.id,
+        ElementDesign.mode == "check",
+        ElementDesign.status.in_(("ok", "warn", "fail", "error")),
+    )
+    if building_revision_id is not None:
+        q = q.where(ElementDesign.building_revision_id == building_revision_id)
+    q = q.order_by(ElementDesign.element_type, ElementDesign.created_at)
+    rows = (await db.execute(q)).scalars().all()
+
+    revisions = [
+        {
+            "id": str(r.id),
+            "element_type": r.element_type,
+            "design_label": r.label,
+            "status": r.status,
+            "confianza": r.confianza,
+            "fuente": r.fuente,
+            "plano_ref": r.plano_ref,
+            "dissipation": r.dissipation,
+            "provided_reinforcement": r.provided_reinforcement,
+            "result": r.result,
+            "governing": (r.result or {}).get("governing") if r.result else None,
+        }
+        for r in rows
+    ]
+
+    # Labels amigables por tipo desde el catálogo del motor.
+    type_labels: dict[str, str] = {}
+    for et in {r["element_type"] for r in revisions}:
+        try:
+            spec = get_spec(et)
+            type_labels[et] = (spec.code or et).capitalize()
+        except Exception:  # noqa: BLE001
+            type_labels[et] = et
+
+    content = build_project_revision_docx(
+        project_name=project.name,
+        project_code=project.code,
+        project_client=project.client,
+        project_location=project.location,
+        revisions=revisions,
+        only_failing=only_failing,
+        type_labels=type_labels,
+    )
+
+    suffix = "_no_cumplen" if only_failing else ""
+    filename = f"revisiones_{project.code or project.id}{suffix}.docx"
     return StreamingResponse(
         iter([content]),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

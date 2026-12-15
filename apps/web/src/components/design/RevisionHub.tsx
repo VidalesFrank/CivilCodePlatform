@@ -9,12 +9,14 @@ import { MODULES, MODULE_GROUPS, moduleLabel } from '@/lib/design-modules'
 import {
   Alert,
   Badge,
+  Button,
   Card,
   FormField,
   Select,
   Skeleton,
   StatusDot,
   type StatusTone,
+  useToast,
 } from '@civilcode/ui'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -46,6 +48,7 @@ export function RevisionHub({
   projectId: string
   onGoTo?: (tab: 'model' | 'base' | 'design') => void
 }) {
+  const { toast } = useToast()
   const { options, defaultRevisionId, loading: revLoading } = useProjectRevisions(projectId)
   const [revId, setRevId] = useState<string | null>(null)
   const effectiveRev = revId ?? defaultRevisionId
@@ -54,6 +57,7 @@ export function RevisionHub({
   const [reviews, setReviews] = useState<ElementDesignSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState<'all' | 'failing' | null>(null)
 
   const loadReviews = useCallback(async () => {
     try {
@@ -91,6 +95,27 @@ export function RevisionHub({
   }, [reviews])
 
   const recent = useMemo(() => reviews.slice(0, 10), [reviews])
+  const nFinal = reviews.filter((r) => r.status === 'ok' || r.status === 'warn' || r.status === 'fail').length
+  const nFailing = reviews.filter((r) => r.status === 'warn' || r.status === 'fail' || r.status === 'error').length
+
+  async function downloadConsolidated(onlyFailing: boolean) {
+    setDownloading(onlyFailing ? 'failing' : 'all')
+    try {
+      await designsApi.downloadProjectRevisionsReport(projectId, {
+        onlyFailing,
+        buildingRevisionId: effectiveRev ?? undefined,
+      })
+      toast({ title: 'Memoria descargada', variant: 'success' })
+    } catch (e) {
+      toast({
+        title: 'No se pudo descargar la memoria',
+        description: apiErrorMessage(e),
+        variant: 'danger',
+      })
+    } finally {
+      setDownloading(null)
+    }
+  }
 
   const revQ = effectiveRev ? `?rev=${effectiveRev}` : ''
 
@@ -105,21 +130,41 @@ export function RevisionHub({
             es el mismo que en diseño, pero quien propone el refuerzo es usted.
           </p>
         </div>
-        {options.length > 0 && (
-          <FormField id="rev-hub-rev" label="Revisión del modelo" className="min-w-[16rem]">
-            <Select
-              selectSize="sm"
-              value={effectiveRev ?? ''}
-              onChange={(e) => setRevId(e.target.value)}
-            >
-              {options.map((o) => (
-                <option key={o.revision.id} value={o.revision.id}>
-                  {o.label} — {revisionStatusText(o.revision.status)}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-        )}
+        <div className="flex flex-wrap items-end gap-2">
+          {options.length > 0 && (
+            <FormField id="rev-hub-rev" label="Revisión del modelo" className="min-w-[16rem]">
+              <Select
+                selectSize="sm"
+                value={effectiveRev ?? ''}
+                onChange={(e) => setRevId(e.target.value)}
+              >
+                {options.map((o) => (
+                  <option key={o.revision.id} value={o.revision.id}>
+                    {o.label} — {revisionStatusText(o.revision.status)}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={nFinal === 0}
+            loading={downloading === 'all'}
+            onClick={() => void downloadConsolidated(false)}
+          >
+            Memoria del proyecto ({nFinal})
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={nFailing === 0}
+            loading={downloading === 'failing'}
+            onClick={() => void downloadConsolidated(true)}
+          >
+            Solo las que no cumplen ({nFailing})
+          </Button>
+        </div>
       </div>
 
       {error && <Alert variant="danger">{error}</Alert>}
