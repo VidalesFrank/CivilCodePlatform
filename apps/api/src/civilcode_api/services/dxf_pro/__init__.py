@@ -48,6 +48,12 @@ from .plan import (
     GridAxisX, GridAxisY,
     ColumnInPlan, BeamLine, JoistLine, Foundation,
 )
+from .quantities import (
+    draw_quantities_table,
+    QuantitiesTableData,
+    QuantitiesLevelRow,
+    REBAR_WEIGHT_KG_M,
+)
 
 __all__ = [
     "LAYERS",
@@ -72,6 +78,9 @@ __all__ = [
     "PileStirrupZone",
     "PileTypeData",
     "PlanData",
+    "QuantitiesLevelRow",
+    "QuantitiesTableData",
+    "REBAR_WEIGHT_KG_M",
     "StairDetailData",
     "StairFlight",
     "aligned_dim",
@@ -82,6 +91,7 @@ __all__ = [
     "draw_joist_detail",
     "draw_pile_schedule",
     "draw_plan",
+    "draw_quantities_table",
     "draw_stair_detail",
     "draw_title_block",
     "setup_cc_document",
