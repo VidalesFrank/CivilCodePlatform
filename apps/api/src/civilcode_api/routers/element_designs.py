@@ -46,6 +46,11 @@ from ..models.project import Project
 from ..models.structure import Level
 from ..models.user import User
 from ..services.design_settings import inherit, no_inheritance
+from ..services.dwg_converter import (
+    ODAConversionError,
+    ODANotInstalledError,
+    convert_dxf_to_dwg,
+)
 from ..services.dxf_export import generate_element_design_dxf
 from ..services.revision_report import build_project_revision_docx, build_revision_docx
 from ..schemas.element_design import (
@@ -653,6 +658,89 @@ async def download_element_design_dxf(
     return StreamingResponse(
         iter([content]),
         media_type="application/dxf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/element-designs/{design_id}/export.dwg")
+async def download_element_design_dwg(
+    design_id: UUID,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    style: str = Query(default="professional", description="'baseline' o 'professional' (default)"),
+) -> StreamingResponse:
+    """Descarga DWG nativo de AutoCAD (vía ODA File Converter).
+
+    Mismo contenido que `export.dxf` pero re-serializado por ODA File Converter
+    como DWG R2018, con lo que el clipboard / Ctrl+C+V de AutoCAD funciona sin
+    problemas (a diferencia de un DXF suelto). Si ODA no está instalado en el
+    host, devuelve 501 con instrucción de instalación.
+    """
+    row = await _load_design(db, user, design_id)
+    if row.status not in ("ok", "warn", "fail"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"El diseño está en estado '{row.status}'; espera a que termine antes de exportar.",
+        )
+    project = await db.get(Project, row.project_id)
+    try:
+        spec = get_spec(row.element_type)
+        type_label = (spec.code or row.element_type).capitalize()
+    except Exception:  # noqa: BLE001
+        type_label = row.element_type
+
+    # 1) Genera el DXF con el estilo pedido
+    if style == "professional" and row.element_type in ("beam", "column"):
+        from ..services.dxf_pro_adapters import build_professional_dxf
+
+        dxf_bytes = build_professional_dxf(
+            element_type=row.element_type,
+            design_label=row.label or "",
+            dissipation=row.dissipation,
+            result=row.result,
+            provided_reinforcement=row.provided_reinforcement,
+            manual_input=row.manual_input,
+            project_code=project.code if project else "",
+            project_name=project.name if project else "",
+            project_client=project.client if project else "",
+        )
+    else:
+        dxf_bytes = generate_element_design_dxf(
+            element_type=row.element_type,
+            element_type_label=type_label,
+            design_label=row.label or "",
+            design_id=str(row.id),
+            mode=row.mode,
+            dissipation=row.dissipation,
+            status=row.status,
+            governing=(row.result or {}).get("governing") if row.result else None,
+            result=row.result,
+            provided_reinforcement=row.provided_reinforcement,
+            project_code=project.code if project else "",
+            project_name=project.name if project else "",
+            confianza=row.confianza,
+            fuente=row.fuente,
+            plano_ref=row.plano_ref,
+        )
+
+    # 2) DXF → DWG con ODA.
+    try:
+        dwg_bytes = convert_dxf_to_dwg(dxf_bytes)
+    except ODANotInstalledError as exc:
+        raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, str(exc)) from None
+    except ODAConversionError as exc:
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            f"ODA File Converter falló: {exc}",
+        ) from None
+
+    filename = (
+        f"{'revision' if row.mode == 'check' else 'diseno'}_{row.element_type}_"
+        f"{(row.label or str(row.id)[:8]).replace(' ', '_').replace('/', '-')}.dwg"
+    )
+    return StreamingResponse(
+        iter([dwg_bytes]),
+        media_type="application/acad",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 

@@ -382,33 +382,64 @@ export function DesignDetail({
       )}
 
       {isFinal(d.status) && d.status !== 'error' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-4 py-2.5">
-          <div>
-            <p className="font-medium text-fg text-sm">Ficha DXF</p>
-            <p className="text-fg-muted text-xs">
-              Ficha baseline del diseño/revisión en AutoCAD con metadatos, gobernante, refuerzo
-              y tabla de chequeos. Plano profesional con secciones llega en el siguiente hito.
-            </p>
+        <div className="space-y-2 rounded-lg border border-line bg-surface-2 px-4 py-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="font-medium text-fg text-sm">Despiece CAD</p>
+              <p className="text-fg-muted text-xs">
+                {d.element_type === 'beam' || d.element_type === 'column'
+                  ? 'Despiece profesional estilo CDI: capas CC_*, ganchos integrados, estribos con óvalo, cotas aligned editables y membrete.'
+                  : 'Ficha baseline con metadatos + gobernante + refuerzo + tabla de chequeos. El despiece profesional de este tipo llega en el próximo hito.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const slug = `${d.mode === 'check' ? 'revision' : 'diseno'}_${d.element_type}_${(d.label || d.id.slice(0, 8)).replace(/[^a-z0-9_-]/gi, '_')}`
+                  const style =
+                    d.element_type === 'beam' || d.element_type === 'column'
+                      ? 'professional'
+                      : 'baseline'
+                  void designsApi
+                    .downloadDxf(d.id, { filename: `${slug}.dxf`, style })
+                    .then(() => toast({ title: 'DXF descargado', variant: 'success' }))
+                    .catch((e) =>
+                      toast({
+                        title: 'No se pudo descargar el DXF',
+                        description: apiErrorMessage(e),
+                        variant: 'danger',
+                      }),
+                    )
+                }}
+              >
+                Descargar .dxf
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const slug = `${d.mode === 'check' ? 'revision' : 'diseno'}_${d.element_type}_${(d.label || d.id.slice(0, 8)).replace(/[^a-z0-9_-]/gi, '_')}`
+                  const style =
+                    d.element_type === 'beam' || d.element_type === 'column'
+                      ? 'professional'
+                      : 'baseline'
+                  void designsApi
+                    .downloadDwg(d.id, { filename: `${slug}.dwg`, style })
+                    .then(() => toast({ title: 'DWG descargado', variant: 'success' }))
+                    .catch((e) =>
+                      toast({
+                        title: 'No se pudo descargar el DWG',
+                        description: apiErrorMessage(e),
+                        variant: 'danger',
+                      }),
+                    )
+                }}
+              >
+                Descargar .dwg
+              </Button>
+            </div>
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              const fname = `${d.mode === 'check' ? 'revision' : 'diseno'}_${d.element_type}_${(d.label || d.id.slice(0, 8)).replace(/[^a-z0-9_-]/gi, '_')}.dxf`
-              void designsApi
-                .downloadDxf(d.id, fname)
-                .then(() => toast({ title: 'DXF descargado', variant: 'success' }))
-                .catch((e) =>
-                  toast({
-                    title: 'No se pudo descargar el DXF',
-                    description: apiErrorMessage(e),
-                    variant: 'danger',
-                  }),
-                )
-            }}
-          >
-            Descargar .dxf
-          </Button>
         </div>
       )}
 

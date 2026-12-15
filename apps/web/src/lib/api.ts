@@ -1208,11 +1208,30 @@ export const elementDesigns = {
       opts.filename ?? `revisiones_${projectId.slice(0, 8)}.docx`,
     )
   },
-  /** Descarga la ficha DXF del diseño/revisión. */
-  async downloadDxf(id: string, filename?: string): Promise<void> {
+  /** Descarga el DXF del diseño/revisión. */
+  async downloadDxf(
+    id: string,
+    opts: { filename?: string; style?: 'baseline' | 'professional' } = {},
+  ): Promise<void> {
+    const p = new URLSearchParams()
+    if (opts.style) p.set('style', opts.style)
+    const qs = p.toString()
     await downloadBlob(
-      `${API_BASE}/api/v1/element-designs/${id}/export.dxf`,
-      filename ?? `diseno_${id.slice(0, 8)}.dxf`,
+      `${API_BASE}/api/v1/element-designs/${id}/export.dxf${qs ? `?${qs}` : ''}`,
+      opts.filename ?? `diseno_${id.slice(0, 8)}.dxf`,
+    )
+  },
+  /** Descarga el DWG nativo del diseño/revisión (ODA File Converter). */
+  async downloadDwg(
+    id: string,
+    opts: { filename?: string; style?: 'baseline' | 'professional' } = {},
+  ): Promise<void> {
+    const p = new URLSearchParams()
+    if (opts.style) p.set('style', opts.style)
+    const qs = p.toString()
+    await downloadBlob(
+      `${API_BASE}/api/v1/element-designs/${id}/export.dwg${qs ? `?${qs}` : ''}`,
+      opts.filename ?? `diseno_${id.slice(0, 8)}.dwg`,
     )
   },
   /** Descarga ZIP con todos los DXFs de una revisión del proyecto. */
