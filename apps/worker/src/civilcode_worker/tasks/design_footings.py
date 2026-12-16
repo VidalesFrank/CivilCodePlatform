@@ -72,14 +72,17 @@ def _one_way_vc_kN(fc_mpa: float, b_cm: float, d_cm: float) -> float:
 
 
 def _design_single_footing(db: Session, element: Element, config: dict) -> dict:
-    fc = float(config.get("fc_mpa", 21.0))
-    fy = float(config.get("fy_mpa", 420.0))
-    cover_mm = float(config.get("cover_mm", 75.0))  # contacto suelo
-    Pu = float(config.get("Pu_kN", 800.0))
-    P_serv = float(config.get("P_serv_kN", Pu / 1.4))
-    q_adm_kPa = float(config.get("q_adm_kPa", 150.0))
-    gamma_soil = float(config.get("gamma_soil_kN_m3", 18.0))
-    overburden_depth_m = float(config.get("overburden_depth_m", 1.0))
+    # Nota: usar `or default` en vez de `.get(k, default)` porque
+    # el config puede traer None explícito desde el schema Pydantic
+    # (p. ej. P_serv_kN: float | None = None) y float(None) crashea.
+    fc = float(config.get("fc_mpa") or 21.0)
+    fy = float(config.get("fy_mpa") or 420.0)
+    cover_mm = float(config.get("cover_mm") or 75.0)  # contacto suelo
+    Pu = float(config.get("Pu_kN") or 800.0)
+    P_serv = float(config.get("P_serv_kN") or Pu / 1.4)
+    q_adm_kPa = float(config.get("q_adm_kPa") or 150.0)
+    gamma_soil = float(config.get("gamma_soil_kN_m3") or 18.0)
+    overburden_depth_m = float(config.get("overburden_depth_m") or 1.0)
 
     # Dimensiones columna (asumimos cuadrada si no se da)
     bc_cm = float(config.get("bc_cm", 40.0))
