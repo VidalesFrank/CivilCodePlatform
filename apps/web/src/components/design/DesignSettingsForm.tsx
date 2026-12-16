@@ -29,6 +29,7 @@ import {
 } from '@civilcode/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SourceBadge } from './SourceBadge'
+import { StructuralSystemSelector } from './StructuralSystemSelector'
 
 /**
  * Datos base de diseño del proyecto (flujo §2): sismo, materiales, suelo y criterios de empresa.
@@ -320,26 +321,10 @@ export function DesignSettingsForm({
             resolved={sismoResolved('I')}
             onChange={(v) => set('sismo', 'I', v)}
           />
-          <TextSetting
-            id="s-sistema"
-            label="Sistema estructural"
-            hint="Tablas A.3-1 a A.3-4"
-            value={draft.sismo.sistema_estructural ?? ''}
-            resolved={sismoResolved('sistema_estructural')}
-            placeholder="Pórticos de concreto resistentes a momentos"
-            onChange={(v) => set('sismo', 'sistema_estructural', v || null)}
-          />
-          <NumberSetting
-            id="s-R0"
-            field={{ key: 'R0', label: 'R₀', hint: 'Coeficiente de disipación básico' }}
-            value={draft.sismo.R0}
-            resolved={sismoResolved('R0')}
-            onChange={(v) => set('sismo', 'R0', v)}
-          />
           <SelectSetting
             id="s-disipacion"
-            label="Capacidad de disipación"
-            hint="A.3.1.3 · define las reglas por nivel en cada módulo"
+            label="Capacidad de disipación (override)"
+            hint="A.3.1.3 · opcional, heredada del sistema estructural si está vacío"
             value={draft.sismo.disipacion ?? ''}
             resolved={sismoResolved('disipacion')}
             options={[
@@ -348,6 +333,43 @@ export function DesignSettingsForm({
               ['DMI', 'DMI · mínima'],
             ]}
             onChange={(v) => set('sismo', 'disipacion', v || null)}
+          />
+        </div>
+        <div className="mt-4 rounded-lg border border-line bg-surface p-4">
+          <h4 className="mb-1 font-semibold text-fg text-sm">
+            Sistema estructural (NSR-10 Tabla A.3)
+          </h4>
+          <p className="mb-3 text-fg-muted text-xs">
+            Al elegir el sistema se autocompletan R₀ y la disipación mínima. R se calcula en vivo
+            como R₀·φₐ·φₚ·φᵣ (A.3.3).
+          </p>
+          <StructuralSystemSelector
+            value={{
+              sistema_id: draft.sismo.sistema_id ?? null,
+              phi_a: draft.sismo.phi_a ?? null,
+              phi_p: draft.sismo.phi_p ?? null,
+              phi_r: draft.sismo.phi_r ?? null,
+            }}
+            onChange={(next) => {
+              setDraft((prev) => ({
+                ...prev,
+                sismo: {
+                  ...prev.sismo,
+                  sistema_id: next.sistema_id ?? null,
+                  phi_a: next.phi_a ?? null,
+                  phi_p: next.phi_p ?? null,
+                  phi_r: next.phi_r ?? null,
+                },
+              }))
+            }}
+            zona={(sismoResolved('zona')?.valor as 'baja' | 'intermedia' | 'alta' | undefined) ?? null}
+            dissipationHint={
+              (sismoResolved('disipacion')?.valor as
+                | 'DES'
+                | 'DMO'
+                | 'DMI'
+                | undefined) ?? null
+            }
           />
         </div>
       </Section>

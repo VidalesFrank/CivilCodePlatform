@@ -700,7 +700,11 @@ export interface SismoInput {
   grupo_uso?: 'I' | 'II' | 'III' | 'IV' | null
   I?: number | null
   sistema_estructural?: string | null
+  sistema_id?: string | null
   R0?: number | null
+  phi_a?: number | null
+  phi_p?: number | null
+  phi_r?: number | null
   disipacion?: Dissipation | null
 }
 
@@ -790,6 +794,59 @@ export const designSettings = {
     }),
 }
 
+export type StructuralMaterial =
+  | 'concreto_reforzado'
+  | 'mamposteria'
+  | 'acero_estructural'
+  | 'madera'
+export type StructuralFamily = 'porticos' | 'muros_carga' | 'combinado' | 'dual'
+export type SeismicZone = 'baja' | 'intermedia' | 'alta'
+
+export interface StructuralSystem {
+  id: string
+  familia: StructuralFamily
+  material: StructuralMaterial
+  disipacion: Dissipation
+  R0: number
+  Omega0: number
+  Cd: number
+  altura_max_m: number | null
+  zonas_permitidas: SeismicZone[]
+  descripcion: string
+  tabla: string
+  notas: string[]
+}
+
+export interface FactorOption {
+  id: string
+  valor: number
+  titulo: string
+  descripcion: string
+}
+
+export interface StructuralSystemsResponse {
+  systems: StructuralSystem[]
+  phi_a_options: FactorOption[]
+  phi_p_options: FactorOption[]
+  phi_r_options: FactorOption[]
+}
+
+export interface ComputeRResponse {
+  sistema: {
+    id: string
+    descripcion: string
+    R0: number
+    disipacion: Dissipation
+    material: StructuralMaterial
+    tabla: string
+  }
+  phi_a: number
+  phi_p: number
+  phi_r: number
+  R: number
+  advertencia_zona: string | null
+}
+
 export const reference = {
   municipios: (q: string, limit = 12) =>
     api<Municipio[]>(`/api/v1/reference/municipios?q=${encodeURIComponent(q)}&limit=${limit}`),
@@ -798,6 +855,36 @@ export const reference = {
     if (perfil) p.set('perfil', perfil)
     if (grupoUso) p.set('grupo_uso', grupoUso)
     return api<SeismicReference>(`/api/v1/reference/seismic?${p.toString()}`)
+  },
+  structuralSystems: (opts: {
+    material?: StructuralMaterial
+    disipacion?: Dissipation
+    familia?: StructuralFamily
+    zona?: SeismicZone
+  } = {}) => {
+    const p = new URLSearchParams()
+    if (opts.material) p.set('material', opts.material)
+    if (opts.disipacion) p.set('disipacion', opts.disipacion)
+    if (opts.familia) p.set('familia', opts.familia)
+    if (opts.zona) p.set('zona', opts.zona)
+    const qs = p.toString()
+    return api<StructuralSystemsResponse>(
+      `/api/v1/reference/structural-systems${qs ? `?${qs}` : ''}`,
+    )
+  },
+  computeR: (opts: {
+    sistema_id: string
+    phi_a?: number
+    phi_p?: number
+    phi_r?: number
+    zona?: SeismicZone
+  }) => {
+    const p = new URLSearchParams({ sistema_id: opts.sistema_id })
+    if (opts.phi_a !== undefined) p.set('phi_a', String(opts.phi_a))
+    if (opts.phi_p !== undefined) p.set('phi_p', String(opts.phi_p))
+    if (opts.phi_r !== undefined) p.set('phi_r', String(opts.phi_r))
+    if (opts.zona) p.set('zona', opts.zona)
+    return api<ComputeRResponse>(`/api/v1/reference/structural-systems/compute-R?${p.toString()}`)
   },
 }
 
