@@ -1234,6 +1234,28 @@ export const elementDesigns = {
       opts.filename ?? `diseno_${id.slice(0, 8)}.dwg`,
     )
   },
+  /** Descarga el plano consolidado del proyecto (DXF o DWG). */
+  async downloadProjectConsolidatedPlan(
+    projectId: string,
+    opts: {
+      fmt?: 'dxf' | 'dwg'
+      buildingRevisionId?: string
+      includeHookTables?: boolean
+      includeQuantities?: boolean
+      filename?: string
+    } = {},
+  ): Promise<void> {
+    const fmt = opts.fmt ?? 'dwg'
+    const p = new URLSearchParams()
+    if (opts.buildingRevisionId) p.set('building_revision_id', opts.buildingRevisionId)
+    if (opts.includeHookTables === false) p.set('include_hook_tables', 'false')
+    if (opts.includeQuantities === false) p.set('include_quantities', 'false')
+    const qs = p.toString()
+    await downloadBlob(
+      `${API_BASE}/api/v1/projects/${projectId}/export/plano-consolidado.${fmt}${qs ? `?${qs}` : ''}`,
+      opts.filename ?? `plano_consolidado_${projectId.slice(0, 8)}.${fmt}`,
+    )
+  },
   /** Descarga ZIP con todos los DXFs de una revisión del proyecto. */
   async downloadProjectDxfPackage(
     projectId: string,

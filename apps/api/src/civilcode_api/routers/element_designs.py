@@ -619,9 +619,9 @@ async def download_element_design_dxf(
     except Exception:  # noqa: BLE001
         type_label = row.element_type
 
-    if style == "professional" and row.element_type in ("beam", "column"):
-        from ..services.dxf_pro_adapters import build_professional_dxf
+    from ..services.dxf_pro_adapters import SUPPORTED_PROFESSIONAL_TYPES, build_professional_dxf
 
+    if style == "professional" and row.element_type in SUPPORTED_PROFESSIONAL_TYPES:
         content = build_professional_dxf(
             element_type=row.element_type,
             design_label=row.label or "",
@@ -690,7 +690,9 @@ async def download_element_design_dwg(
         type_label = row.element_type
 
     # 1) Genera el DXF con el estilo pedido
-    if style == "professional" and row.element_type in ("beam", "column"):
+    from ..services.dxf_pro_adapters import SUPPORTED_PROFESSIONAL_TYPES as _SUPPORTED
+
+    if style == "professional" and row.element_type in _SUPPORTED:
         from ..services.dxf_pro_adapters import build_professional_dxf
 
         dxf_bytes = build_professional_dxf(
@@ -837,6 +839,239 @@ async def download_project_element_designs_zip(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/projects/{project_id}/export/plano-consolidado.{fmt}")
+async def download_project_plano_consolidado(
+    project: Annotated[Project, Depends(require_project_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    fmt: str,
+    building_revision_id: UUID | None = Query(default=None),
+    include_hook_tables: bool = Query(default=True),
+    include_quantities: bool = Query(default=True),
+) -> StreamingResponse:
+    """Plano consolidado del proyecto: un solo DXF/DWG con membrete + cuadros + todos los despieces.
+
+    Arma una lámina con:
+      - Membrete fijo con datos del proyecto.
+      - Cuadros de longitudes de ganchos NSR-10 (opcional).
+      - Cuadro de cantidades de concreto y acero (opcional, estimado del summary).
+      - Cada despiece profesional disponible (beam, column, footing, joist, stair,
+        pier, basement_wall, grade_beam) ubicado en una grilla fluida.
+
+    Soporta `fmt=dxf` o `fmt=dwg`. Para DWG usa ODA File Converter.
+    """
+    if fmt not in ("dxf", "dwg"):
+        raise HTTPException(HTTP_422, f"Formato no soportado: {fmt!r}. Use 'dxf' o 'dwg'.")
+
+    from ..services.dxf_pro import (
+        HookTableOptions,
+        QuantitiesLevelRow,
+        QuantitiesTableData,
+        draw_hook_tables,
+        draw_quantities_table,
+        draw_title_block,
+        setup_cc_document,
+        write_dxf,
+    )
+    from ..services.dxf_pro.title_block import TitleBlockData
+    from ..services.dxf_pro_adapters import (
+        SUPPORTED_PROFESSIONAL_TYPES,
+        _map_beam, _map_column, _map_footing, _map_joist, _map_pile, _map_stair,
+    )
+    from ..services.dxf_pro import (
+        draw_beam_detail, draw_column_schedule, draw_footing_detail,
+        draw_joist_detail, draw_stair_detail, draw_pile_schedule,
+    )
+
+    # Cargar diseños terminados del proyecto
+    q = select(ElementDesign).where(
+        ElementDesign.project_id == project.id,
+        ElementDesign.status.in_(("ok", "warn", "fail")),
+    )
+    if building_revision_id:
+        q = q.where(ElementDesign.building_revision_id == building_revision_id)
+    q = q.order_by(ElementDesign.element_type, ElementDesign.created_at)
+    rows = (await db.execute(q)).scalars().all()
+
+    doc, msp = setup_cc_document()
+
+    # Membrete arriba-derecha
+    draw_title_block(
+        msp,
+        TitleBlockData(
+            proyecto=f"{project.code or ''} — {project.name}".strip(" —"),
+            objeto="Plano consolidado de despiece estructural",
+            empresa=project.client or "CivilCode Studio",
+            propietario=project.client or "—",
+            contiene=[
+                f"- {len(rows)} elementos diseñados",
+                "- Cuadros de ganchos NSR-10" if include_hook_tables else "",
+                "- Cuadro de cantidades" if include_quantities else "",
+            ],
+            diseno="CivilCode Studio",
+            reviso="—",
+            fecha=datetime.utcnow().strftime("%Y-%m-%d"),
+            escala="Indicada",
+            plano_numero=1,
+            plano_total=1,
+            tarjeta_profesional="",
+        ),
+        origin=(80.0, 50.0),
+    )
+
+    # Layout: grilla de despieces. Cada tipo ocupa una fila nueva.
+    x_cursor = 0.0
+    y_cursor = 0.0
+    row_h = 0.0
+    MAX_X = 70.0
+
+    # Cuadros fijos primero
+    if include_hook_tables:
+        draw_hook_tables(msp, origin=(x_cursor, y_cursor + 10.0))
+        y_cursor += 12.0
+
+    if include_quantities and rows:
+        qt = _build_quantities_from_designs(rows)
+        if qt.levels:
+            draw_quantities_table(msp, qt, origin=(x_cursor, y_cursor + 10.0))
+            y_cursor += 12.0
+
+    # Despieces de cada diseño
+    for r in rows:
+        if r.element_type not in SUPPORTED_PROFESSIONAL_TYPES:
+            continue
+        try:
+            kwargs = dict(
+                design_label=r.label or "",
+                result=r.result or {},
+                reinforcement=r.provided_reinforcement or {},
+                manual_input=r.manual_input,
+                dissipation=r.dissipation,
+            )
+            if r.element_type == "beam":
+                draw_beam_detail(msp, _map_beam(**kwargs), origin=(x_cursor, y_cursor + 10.0))
+                width_used, height_used = 20.0, 6.0
+            elif r.element_type == "column":
+                draw_column_schedule(msp, [_map_column(**kwargs)], origin=(x_cursor, y_cursor + 10.0))
+                width_used, height_used = 8.0, 7.0
+            elif r.element_type == "footing":
+                draw_footing_detail(msp, _map_footing(**kwargs), origin=(x_cursor, y_cursor + 10.0))
+                width_used, height_used = 12.0, 8.0
+            elif r.element_type == "joist":
+                draw_joist_detail(msp, _map_joist(**kwargs), origin=(x_cursor, y_cursor + 10.0))
+                width_used, height_used = 10.0, 3.0
+            elif r.element_type == "stair":
+                draw_stair_detail(msp, _map_stair(**kwargs), origin=(x_cursor, y_cursor + 10.0))
+                width_used, height_used = 10.0, 6.0
+            elif r.element_type == "pier":
+                draw_pile_schedule(msp, [_map_pile(**kwargs)], origin=(x_cursor, y_cursor + 10.0))
+                width_used, height_used = 8.0, 7.0
+            elif r.element_type in ("basement_wall", "grade_beam"):
+                draw_beam_detail(msp, _map_beam(**kwargs), origin=(x_cursor, y_cursor + 10.0))
+                width_used, height_used = 20.0, 6.0
+            else:
+                continue
+        except Exception:  # noqa: BLE001
+            # Si algún tipo falla al mapear, lo saltamos silenciosamente.
+            continue
+
+        x_cursor += width_used + 1.0
+        row_h = max(row_h, height_used)
+        if x_cursor > MAX_X:
+            x_cursor = 0.0
+            y_cursor += row_h + 2.0
+            row_h = 0.0
+
+    dxf_bytes = write_dxf(doc)
+
+    if fmt == "dxf":
+        filename = f"plano_consolidado_{project.code or project.id}.dxf"
+        return StreamingResponse(
+            iter([dxf_bytes]),
+            media_type="application/dxf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    # fmt == "dwg"
+    try:
+        dwg_bytes = convert_dxf_to_dwg(dxf_bytes)
+    except ODANotInstalledError as exc:
+        raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, str(exc)) from None
+    except ODAConversionError as exc:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            f"ODA File Converter falló: {exc}") from None
+    filename = f"plano_consolidado_{project.code or project.id}.dwg"
+    return StreamingResponse(
+        iter([dwg_bytes]),
+        media_type="application/acad",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def _build_quantities_from_designs(rows: list[ElementDesign]) -> "QuantitiesTableData":
+    """Construye un cuadro de cantidades estimado desde el summary de cada diseño."""
+    from ..services.dxf_pro import QuantitiesLevelRow, QuantitiesTableData
+
+    # Agrupar por "nivel" aproximado desde manual_input.story si existe.
+    by_story: dict[str, QuantitiesLevelRow] = {}
+    type_to_concrete: dict[str, str] = {
+        "footing": "Cimentación", "pier": "Cimentación", "pile_cap": "Cimentación",
+        "basement_wall": "Cimentación", "grade_beam": "Cimentación",
+        "column": "Columnas",
+        "beam": "Vigas",
+        "joist": "Nervios",
+        "slab": "Losas",
+        "wall": "Muros",
+    }
+    for r in rows:
+        story = (r.manual_input or {}).get("story") or "Sin nivel"
+        if story not in by_story:
+            by_story[story] = QuantitiesLevelRow(name=story)
+        concrete_key = type_to_concrete.get(r.element_type, "Otros")
+        # Volumen estimado: 1.0 m³ por diseño como placeholder. El motor
+        # debería proveerlo en el result.summary — queda para F9g+ cuando
+        # extendamos el DesignResult con cantidades reales.
+        volume = _estimate_concrete_volume(r)
+        if volume:
+            by_story[story].concrete_by_type_m3[concrete_key] = (
+                by_story[story].concrete_by_type_m3.get(concrete_key, 0.0) + volume
+            )
+    return QuantitiesTableData(
+        title="CUADRO DE CANTIDADES (ESTIMADO)",
+        subtitle="Volúmenes derivados de la geometría declarada en cada diseño",
+        levels=list(by_story.values()),
+        footnotes=[
+            "Cantidades preliminares; para presupuesto final usar el despiece de obra.",
+        ],
+    )
+
+
+def _estimate_concrete_volume(r: ElementDesign) -> float:
+    """Estima volumen de concreto desde manual_input.geometry.
+
+    Devuelve 0 si no puede estimar.
+    """
+    geom = (r.manual_input or {}).get("geometry") or {}
+    try:
+        if r.element_type in ("beam", "basement_wall", "grade_beam", "joist"):
+            b = float(geom.get("b_mm", 0)) / 1000
+            h = float(geom.get("h_mm", 0)) / 1000
+            L = float((r.manual_input or {}).get("length_m", 0))
+            return b * h * L
+        if r.element_type == "column":
+            b = float(geom.get("t2_mm", 0)) / 1000
+            h = float(geom.get("t3_mm", 0)) / 1000
+            H = float((r.manual_input or {}).get("clear_height_m", 3.0))
+            return b * h * H
+        if r.element_type == "footing":
+            L = float(geom.get("L_mm", 0)) / 1000
+            B = float(geom.get("B_mm", 0)) / 1000
+            h = float(geom.get("h_mm", 0)) / 1000
+            return L * B * h
+    except (TypeError, ValueError):
+        pass
+    return 0.0
 
 
 @router.delete("/element-designs/{design_id}", status_code=status.HTTP_204_NO_CONTENT)

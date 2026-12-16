@@ -199,6 +199,26 @@ export function DesignHub({
           >
             Paquete DXF
           </Button>
+          <Button
+            disabled={loading}
+            onClick={() => {
+              void designsApi
+                .downloadProjectConsolidatedPlan(projectId, {
+                  fmt: 'dwg',
+                  buildingRevisionId: effectiveRev ?? undefined,
+                })
+                .then(() => toast({ title: 'Plano consolidado descargado', variant: 'success' }))
+                .catch((e) =>
+                  toast({
+                    title: 'No se pudo generar el plano consolidado',
+                    description: apiErrorMessage(e),
+                    variant: 'danger',
+                  }),
+                )
+            }}
+          >
+            Plano DWG consolidado
+          </Button>
           <Button onClick={() => setBatchOpen(true)} disabled={loading}>
             Diseñar proyecto
           </Button>
