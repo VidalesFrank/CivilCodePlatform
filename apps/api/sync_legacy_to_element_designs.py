@@ -29,10 +29,18 @@ settings = get_settings()
 
 
 def _summarize_checks(result_summary: dict) -> tuple[list[dict], dict | None]:
-    """Extrae lista de checks (uno por elemento) + governing desde el result_summary legacy."""
-    elements = (result_summary or {}).get("elements") or []
-    checks = []
-    for e in elements:
+    """Extrae lista de checks (uno por elemento o grupo) desde el result_summary legacy.
+
+    Maneja dos formatos:
+    - Tributary / per-element: result_summary.elements[] con {tag, ok, warnings}
+    - Envelope / per-group: result_summary.groups[] con {group_id, ok, n_spans, total_length_m, warnings}
+    - Stacks (columnas): result_summary.stacks[] con {stack_id, ok, n_elements, worst_cd}
+    """
+    rs = result_summary or {}
+    checks: list[dict] = []
+
+    # 1) Per-element (tributary)
+    for e in rs.get("elements") or []:
         ok = e.get("ok", True)
         tag = e.get("tag") or e.get("element_id", "?")
         checks.append({
@@ -46,11 +54,45 @@ def _summarize_checks(result_summary: dict) -> tuple[list[dict], dict | None]:
             "unit": "",
             "equation": f"Diseño legacy — {len(e.get('warnings', []))} warnings",
         })
-    # Governing = el peor
-    if checks:
-        worst = min(checks, key=lambda c: c["value"])
-    else:
-        worst = None
+
+    # 2) Per-group (vigas envelope)
+    for g in rs.get("groups") or []:
+        ok = g.get("ok", True)
+        gid = g.get("group_id") or "?"
+        n_spans = g.get("n_spans", 0)
+        L = g.get("total_length_m", 0)
+        warns = len(g.get("warnings", []) or [])
+        checks.append({
+            "id": f"legacy.group.{gid}",
+            "clause": "legacy/envolvente",
+            "description": f"Grupo {gid}: {n_spans} tramos, L = {L:.2f} m",
+            "kind": "cd",
+            "value": 1.0 if ok else 0.5,
+            "limit": 0.9,
+            "passes": bool(ok),
+            "unit": "",
+            "equation": f"Diseño por envolvente — {warns} warnings",
+        })
+
+    # 3) Per-stack (columnas envelope)
+    for st in rs.get("stacks") or []:
+        ok = st.get("ok", True)
+        sid = st.get("stack_id") or st.get("id") or "?"
+        n_el = st.get("n_elements", 0)
+        warns = len(st.get("warnings", []) or [])
+        checks.append({
+            "id": f"legacy.stack.{sid}",
+            "clause": "legacy/stack",
+            "description": f"Stack {sid}: {n_el} columnas",
+            "kind": "cd",
+            "value": 1.0 if ok else 0.5,
+            "limit": 0.9,
+            "passes": bool(ok),
+            "unit": "",
+            "equation": f"Diseño por stack — {warns} warnings",
+        })
+
+    worst = min(checks, key=lambda c: c["value"]) if checks else None
     return checks, worst
 
 
