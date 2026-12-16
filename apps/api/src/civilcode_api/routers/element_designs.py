@@ -18,6 +18,7 @@ fila guarda lo resuelto + `settings_snapshot` (copia de los datos base usados y 
 
 from __future__ import annotations
 
+from datetime import datetime
 from io import BytesIO
 from typing import Annotated, Any
 from uuid import UUID, uuid4
