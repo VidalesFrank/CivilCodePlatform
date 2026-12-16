@@ -71,6 +71,13 @@ from .metal_connections import (
     WeldedConnectionData,
 )
 from .footing import draw_footing_detail, FootingDetailData
+from .notes import (
+    draw_general_notes,
+    GeneralNotesData,
+    ConcreteSpec,
+    SeismicParams,
+    RebarCover,
+)
 
 __all__ = [
     "LAYERS",
@@ -86,11 +93,13 @@ __all__ = [
     "ColumnTramo",
     "BasePlateData",
     "BeamAtJoint",
+    "ConcreteSpec",
     "BeamLine",
     "ColumnInPlan",
     "EpoxyAnchorData",
     "FootingDetailData",
     "Foundation",
+    "GeneralNotesData",
     "GridAxisX",
     "GridAxisY",
     "HookTableOptions",
@@ -101,6 +110,8 @@ __all__ = [
     "PileTypeData",
     "PipeThroughData",
     "PlanData",
+    "RebarCover",
+    "SeismicParams",
     "QuantitiesLevelRow",
     "QuantitiesTableData",
     "REBAR_WEIGHT_KG_M",
@@ -115,6 +126,7 @@ __all__ = [
     "draw_column_schedule",
     "draw_epoxy_anchor_detail",
     "draw_footing_detail",
+    "draw_general_notes",
     "draw_hook_tables",
     "draw_joint_detail",
     "draw_joist_detail",
