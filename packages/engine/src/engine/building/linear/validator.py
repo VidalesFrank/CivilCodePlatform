@@ -124,6 +124,12 @@ _REQUIRED_SHEETS = [
     "Shell Assignments - Sections",
     "Shell Sections - Slab",
     "Shell Loads - Uniform",
+]
+
+# Hojas recomendadas pero no bloqueantes: su ausencia emite warning, no corta
+# el import. "Mass Summary by Diaphragm" por ejemplo no existe si el modelo
+# no define diaphragms rígidos (permitido por NSR-10 — losas flexibles).
+_RECOMMENDED_SHEETS = [
     "Mass Summary by Diaphragm",
 ]
 
@@ -214,6 +220,15 @@ class DataValidator:
                     code="MISSING_SHEET",
                     severity="critical",
                     message=f"Hoja obligatoria faltante: '{sheet}'",
+                    location="Archivo XLSX",
+                    details={"sheet": sheet},
+                ))
+        for sheet in _RECOMMENDED_SHEETS:
+            if sheet not in present:
+                issues.append(ValidationIssue(
+                    code="MISSING_SHEET_RECOMMENDED",
+                    severity="warning",
+                    message=f"Hoja recomendada faltante (import continúa): '{sheet}'",
                     location="Archivo XLSX",
                     details={"sheet": sheet},
                 ))

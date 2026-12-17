@@ -737,11 +737,31 @@ export interface EmpresaInput {
   preferencias?: Record<string, unknown>
 }
 
+export type SectionKind = 'beam' | 'joist' | 'column'
+
 export interface DesignSettingsInput {
   sismo: SismoInput
   materiales: MaterialesInput
   suelo: SueloInput
   empresa: EmpresaInput
+  section_classification?: Record<string, SectionKind>
+}
+
+export interface SectionCatalogEntry {
+  name: string
+  width_m: number
+  depth_m: number
+  fc_mpa: number
+  design_type: string
+  kind: SectionKind
+  source: 'override' | 'prefix' | 'default' | 'etabs'
+}
+
+export interface SectionsCatalog {
+  sections: SectionCatalogEntry[]
+  section_classification: Record<string, SectionKind>
+  load_cases: string[]
+  stories: string[]
 }
 
 export interface ValorResuelto {
@@ -792,6 +812,25 @@ export const designSettings = {
       method: 'PUT',
       body: JSON.stringify(body),
     }),
+}
+
+export const despieceVigasPro = {
+  catalog: (projectId: string, revisionId?: string) => {
+    const q = revisionId ? `?building_revision_id=${revisionId}` : ''
+    return api<SectionsCatalog>(`/api/v1/projects/${projectId}/design/sections-catalog${q}`)
+  },
+  exportUrl: (
+    projectId: string,
+    opts: { revisionId?: string; layout?: 'pliego' | 'detalle'; kind?: 'beam' | 'joist' | 'all'; fmt?: 'dxf' | 'dwg' } = {},
+  ) => {
+    const fmt = opts.fmt ?? 'dwg'
+    const params = new URLSearchParams()
+    if (opts.revisionId) params.set('building_revision_id', opts.revisionId)
+    if (opts.layout) params.set('layout', opts.layout)
+    if (opts.kind) params.set('kind', opts.kind)
+    const qs = params.toString()
+    return `/api/v1/projects/${projectId}/export/despiece-vigas-pro.${fmt}${qs ? `?${qs}` : ''}`
+  },
 }
 
 export type StructuralMaterial =

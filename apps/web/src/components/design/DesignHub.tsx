@@ -51,6 +51,7 @@ import {
 } from './BatchBoard'
 import { CombinationsEditor } from './CombinationsEditor'
 import { ResultsPackagesCard } from './ResultsPackagesCard'
+import { SectionsClassifier } from './SectionsClassifier'
 import { revisionStatusText, useProjectRevisions } from './useProjectRevisions'
 
 interface Counts {
@@ -296,6 +297,7 @@ export function DesignHub({
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="sections">Secciones &amp; despiece</TabsTrigger>
         </TabsList>
 
         <TabsContent value="modules">
@@ -350,6 +352,10 @@ export function DesignHub({
               Las combinaciones vienen del .e2k: importe primero el modelo.
             </Alert>
           )}
+        </TabsContent>
+
+        <TabsContent value="sections">
+          <SectionsClassifier projectId={projectId} revisionId={effectiveRev} />
         </TabsContent>
       </Tabs>
 

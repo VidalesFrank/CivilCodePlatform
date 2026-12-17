@@ -132,6 +132,9 @@ class EmpresaInput(_Strict):
         return list(dict.fromkeys(v))
 
 
+SectionKind = Literal["beam", "joist", "column"]
+
+
 class DesignSettingsInput(_Strict):
     """Datos base de diseño que digita el ingeniero (todo opcional)."""
 
@@ -139,6 +142,14 @@ class DesignSettingsInput(_Strict):
     materiales: MaterialesInput = Field(default_factory=MaterialesInput)
     suelo: SueloInput = Field(default_factory=SueloInput)
     empresa: EmpresaInput = Field(default_factory=EmpresaInput)
+    # Clasificación manual por `sectionName` del modelo ETABS. Sobreescribe la
+    # heurística por prefijo (`V_...` → beam, `N_...` → joist) en el adapter de
+    # despiece. Permite al ingeniero marcar explícitamente qué secciones son
+    # nervios para que reciban combos de gravedad (NSR-10 C.9.2.1) y no sismo.
+    section_classification: dict[str, SectionKind] = Field(
+        default_factory=dict,
+        description="Mapa sectionName → 'beam' | 'joist' | 'column' (override manual)",
+    )
 
 
 class ValorResuelto(BaseModel):

@@ -16,6 +16,11 @@ class FootingDesignConfig(BaseModel):
     overburden_depth_m: float = Field(default=1.0, ge=0.0)
     bc_cm: float = Field(default=40.0, gt=0.0)
     hc_cm: float = Field(default=40.0, gt=0.0)
+    # Modo envolvente real con joint_reactions: si True, Pu = max abs(Fz) del
+    # nodo base (node_i) de cada columna sobre los combos listados
+    # (combo_gravity). Si no hay reacciones linkeadas, usa Pu_kN como fallback.
+    use_reactions: bool = False
+    combo_gravity: list[str] = Field(default_factory=list)
 
 
 class CreateFootingDesignByLevelRequest(BaseModel):

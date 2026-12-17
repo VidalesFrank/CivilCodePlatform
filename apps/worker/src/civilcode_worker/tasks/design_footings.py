@@ -71,6 +71,48 @@ def _one_way_vc_kN(fc_mpa: float, b_cm: float, d_cm: float) -> float:
     return vc_N / 1000.0
 
 
+def _reactions_for_node(db: Session, node_id, combos: list[str] | None) -> tuple[float, float, str] | None:
+    """Devuelve (Pu, P_serv, combo_usado) desde joint_reactions del nodo base.
+
+    - ``Pu``: max abs(Fz) sobre los combos filtrados (si los hay) o todos.
+    - ``P_serv``: valor del combo de servicio ``(1_d) CM+CV`` si existe, sino Pu/1.4.
+    - Devuelve ``None`` si el nodo no tiene reacciones.
+    """
+    from civilcode_api.models.results import JointReaction
+    from sqlalchemy import or_
+    q = select(JointReaction).where(JointReaction.node_id == node_id)
+    rows = list(db.execute(q).scalars())
+    if not rows:
+        return None
+    # Pu mayorado: max abs(Fz) sobre combos de gravedad (si combos listados)
+    if combos:
+        filtered = [r for r in rows if r.output_case in combos]
+        if filtered:
+            rows_pu = filtered
+        else:
+            rows_pu = rows
+    else:
+        rows_pu = rows
+    Pu = max(abs(r.fz_kn or 0.0) for r in rows_pu)
+    combo_used = max(rows_pu, key=lambda r: abs(r.fz_kn or 0.0)).output_case
+
+    # P_serv: preferir el combo de servicio CM+CV sin mayorar. ETABS suele
+    # exportarlo como "(1_d) CM+CV" o similar. Fallback: Pu / 1.4.
+    service_rows = [
+        r for r in rows
+        if r.output_case and (
+            "1_d" in r.output_case
+            or r.output_case.strip().upper().startswith("DEAD+LIVE")
+            or ("CM+CV" in r.output_case.upper() and all(x not in r.output_case.upper() for x in ("1.2", "1.4", "EX", "EY", "/R")))
+        )
+    ]
+    if service_rows:
+        P_serv = max(abs(r.fz_kn or 0.0) for r in service_rows)
+    else:
+        P_serv = Pu / 1.4
+    return Pu, P_serv, combo_used
+
+
 def _design_single_footing(db: Session, element: Element, config: dict) -> dict:
     # Nota: usar `or default` en vez de `.get(k, default)` porque
     # el config puede traer None explícito desde el schema Pydantic
@@ -78,8 +120,27 @@ def _design_single_footing(db: Session, element: Element, config: dict) -> dict:
     fc = float(config.get("fc_mpa") or 21.0)
     fy = float(config.get("fy_mpa") or 420.0)
     cover_mm = float(config.get("cover_mm") or 75.0)  # contacto suelo
-    Pu = float(config.get("Pu_kN") or 800.0)
-    P_serv = float(config.get("P_serv_kN") or Pu / 1.4)
+    # Pu: si config.use_reactions=True y el nodo base tiene joint_reactions, se
+    # usa la max abs(Fz) de los combos de gravedad; si no, fallback al Pu del config.
+    use_reactions = bool(config.get("use_reactions", False))
+    combo_gravity = config.get("combo_gravity") or []
+    Pu_from_config = float(config.get("Pu_kN") or 800.0)
+    reaction_info: dict | None = None
+    if use_reactions and element.node_i_id:
+        react = _reactions_for_node(db, element.node_i_id, combo_gravity)
+        if react is not None:
+            Pu, P_serv_from_react, combo_used = react
+            reaction_info = {"combo_used": combo_used, "source": "joint_reactions"}
+        else:
+            Pu = Pu_from_config
+            P_serv_from_react = None
+            reaction_info = {"combo_used": None, "source": "fallback_pu_config"}
+    else:
+        Pu = Pu_from_config
+        P_serv_from_react = None
+
+    P_serv_cfg = config.get("P_serv_kN")
+    P_serv = float(P_serv_cfg) if P_serv_cfg else (P_serv_from_react if P_serv_from_react else Pu / 1.4)
     q_adm_kPa = float(config.get("q_adm_kPa") or 150.0)
     gamma_soil = float(config.get("gamma_soil_kN_m3") or 18.0)
     overburden_depth_m = float(config.get("overburden_depth_m") or 1.0)
@@ -167,10 +228,16 @@ def _design_single_footing(db: Session, element: Element, config: dict) -> dict:
 
     warnings: list[str] = []
     # Soil pressure sanity (center + eccentric = 0 for axial only)
-    q_max = qu_kPa
-    q_min = qu_kPa
-    if q_max > q_adm_kPa:
-        warnings.append(f"q_max = {q_max:.1f} kPa > q_adm = {q_adm_kPa:.1f} kPa.")
+    # Chequeo de capacidad del suelo: se evalúa con carga de SERVICIO (P_serv)
+    # contra q_adm sin mayorar (NSR-10 H.4.2.1). Si se usa Pu / q_adm el ratio
+    # queda inflado 1.4× y rechaza zapatas correctamente dimensionadas.
+    q_serv_kPa = P_serv / (L_m * B_m)
+    q_max = q_serv_kPa
+    q_min = q_serv_kPa
+    if q_serv_kPa > q_adm_kPa:
+        warnings.append(
+            f"q_max_serv = {q_serv_kPa:.1f} kPa > q_adm = {q_adm_kPa:.1f} kPa."
+        )
     if phi_Vc_punz < Vu_punz:
         warnings.append(
             f"φVc punzonamiento ({phi_Vc_punz:.1f} kN) < Vu ({Vu_punz:.1f} kN) aun con h={h_cm:.0f} cm."
@@ -186,6 +253,11 @@ def _design_single_footing(db: Session, element: Element, config: dict) -> dict:
         "element_id": str(element.id),
         "tag": element.tag,
         "ok": not warnings,
+        "loads": {
+            "Pu_kN": round(Pu, 2),
+            "P_serv_kN": round(P_serv, 2),
+            "reactions": reaction_info,
+        },
         "geom": {
             "L_cm": round(L_cm, 1),
             "B_cm": round(B_cm, 1),

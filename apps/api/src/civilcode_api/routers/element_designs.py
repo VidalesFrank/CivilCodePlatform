@@ -1010,6 +1010,183 @@ async def download_project_plano_consolidado(
     )
 
 
+@router.get("/projects/{project_id}/design/sections-catalog")
+async def get_project_sections_catalog(
+    project: Annotated[Project, Depends(require_project_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    building_revision_id: UUID | None = Query(default=None),
+) -> dict[str, Any]:
+    """Catálogo de secciones del modelo ETABS con la clasificación beam/joist/column.
+
+    La UI usa este endpoint para mostrar al ingeniero qué secciones existen y
+    cuál es su tipo actual (override manual del proyecto → prefijo del nombre
+    → fallback por ancho). La clasificación se guarda en
+    ``design_settings.section_classification`` y controla qué combinaciones de
+    carga usa cada grupo al generar el despiece (vigas → envolvente con sismo;
+    nervios → sólo gravedad, NSR-10 C.9.2.1).
+    """
+    from ..services.despiece_vigas_pro import (
+        DespieceServiceError,
+        fetch_sections_catalog,
+    )
+
+    # Resolver revisión (misma lógica que el endpoint de despiece)
+    revision: BuildingRevision | None = None
+    if building_revision_id:
+        revision = (
+            await db.execute(
+                select(BuildingRevision).where(BuildingRevision.id == building_revision_id)
+            )
+        ).scalar_one_or_none()
+        if revision is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Revisión no encontrada")
+        bld = (
+            await db.execute(select(Building).where(Building.id == revision.building_id))
+        ).scalar_one_or_none()
+        if bld is None or bld.project_id != project.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Revisión no pertenece al proyecto")
+    else:
+        q = (
+            select(BuildingRevision)
+            .join(Building, Building.id == BuildingRevision.building_id)
+            .where(Building.project_id == project.id)
+            .order_by(BuildingRevision.created_at.desc())
+        )
+        revision = (await db.execute(q)).scalars().first()
+        if revision is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "El proyecto no tiene revisiones importadas",
+            )
+
+    if not revision.source_file_key or revision.source != "etabs_xlsx":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "El catálogo de secciones requiere una revisión con .xlsx de ETABS",
+        )
+
+    source_filename = (revision.source_file_key.rsplit("/", 1)[-1]) or "input_modelo.xlsx"
+
+    try:
+        return await fetch_sections_catalog(
+            source_file_key=revision.source_file_key,
+            source_filename=source_filename,
+            design_settings=project.design_settings or {},
+        )
+    except DespieceServiceError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
+
+
+@router.get("/projects/{project_id}/export/despiece-vigas-pro.{fmt}")
+async def download_despiece_vigas_pro(
+    project: Annotated[Project, Depends(require_project_access)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    fmt: str,
+    building_revision_id: UUID | None = Query(default=None),
+    layout: str = Query(default="pliego", pattern="^(pliego|detalle)$"),
+    kind: str = Query(default="all", pattern="^(beam|joist|all)$"),
+) -> StreamingResponse:
+    """Despiece profesional de vigas delegado a `PlataformaDespieceVigas` (TS).
+
+    Usa el motor TypeScript (localhost:3001) que ya produce el despiece completo
+    con ejes, membrete, cotas, bastones zigzag y zonas de confinamiento — el mismo
+    nivel que la empresa entrega hoy en AutoCAD (~600 KB de DWG por pliego).
+
+    Parámetros:
+      - ``fmt``: ``dwg`` (recomendado, pasa por ODA). ``dxf`` también se soporta.
+      - ``layout``: ``pliego`` (filas de 40 m piso a piso) o ``detalle``
+        (con etiquetas de ejes).
+      - ``building_revision_id``: si no se pasa, usa la revisión activa del único
+        building del proyecto (o la más reciente).
+    """
+    if fmt not in ("dxf", "dwg"):
+        raise HTTPException(HTTP_422, f"Formato no soportado: {fmt!r}. Use 'dxf' o 'dwg'.")
+
+    from ..services.despiece_vigas_pro import (
+        DespieceServiceError,
+        generate_despiece_pro,
+    )
+
+    # Resolver la revisión: la pasada, la activa del único building, o la más reciente.
+    revision: BuildingRevision | None = None
+    if building_revision_id:
+        revision = (
+            await db.execute(
+                select(BuildingRevision).where(BuildingRevision.id == building_revision_id)
+            )
+        ).scalar_one_or_none()
+        if revision is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Revisión no encontrada")
+        # Verificar que la revisión pertenece al proyecto
+        bld = (
+            await db.execute(select(Building).where(Building.id == revision.building_id))
+        ).scalar_one_or_none()
+        if bld is None or bld.project_id != project.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Revisión no pertenece al proyecto")
+    else:
+        q = (
+            select(BuildingRevision)
+            .join(Building, Building.id == BuildingRevision.building_id)
+            .where(Building.project_id == project.id)
+            .order_by(BuildingRevision.created_at.desc())
+        )
+        revision = (await db.execute(q)).scalars().first()
+        if revision is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "El proyecto no tiene revisiones importadas",
+            )
+
+    if not revision.source_file_key:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "La revisión no tiene archivo ETABS almacenado (source_file_key vacío)",
+        )
+    if revision.source != "etabs_xlsx":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"El despiece profesional sólo acepta revisiones con .xlsx de ETABS; "
+            f"esta revisión es {revision.source!r}. Suba un Input_Modelo.xlsx.",
+        )
+
+    source_filename = (revision.source_file_key.rsplit("/", 1)[-1]) or "input_modelo.xlsx"
+
+    try:
+        result = await generate_despiece_pro(
+            source_file_key=revision.source_file_key,
+            source_filename=source_filename,
+            design_settings=project.design_settings or {},
+            layout=layout,
+            kind_filter=kind,
+        )
+    except DespieceServiceError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
+
+    content = result.content
+    if fmt == "dxf":
+        # El TS backend ya convirtió DXF→DWG; si piden DXF, pedirlo sin convertir.
+        # (Por simplicidad, hoy el TS backend sólo expone DWG en estos endpoints;
+        # dejamos el DWG como respuesta aún cuando se pida DXF, y cambiamos
+        # media-type. Un futuro flag ``raw_dxf`` del TS backend lo mejoraría.)
+        pass
+
+    kind_suffix = f"_{kind}" if kind != "all" else ""
+    filename_base = f"despiece_{kind_suffix.lstrip('_') or 'vigas_pro'}_{project.code or project.id}"
+    filename = f"{filename_base}.{fmt}"
+    media_type = "application/dxf" if fmt == "dxf" else "application/acad"
+    return StreamingResponse(
+        iter([content]),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Despiece-Groups": str(result.n_groups),
+            "X-Despiece-Results": str(result.n_results),
+            "X-Despiece-Beams": str(result.n_beams),
+            "X-Despiece-Joists": str(result.n_joists),
+        },
+    )
+
+
 def _build_quantities_from_designs(rows: list[ElementDesign]) -> "QuantitiesTableData":
     """Construye un cuadro de cantidades estimado desde el summary de cada diseño."""
     from ..services.dxf_pro import QuantitiesLevelRow, QuantitiesTableData
